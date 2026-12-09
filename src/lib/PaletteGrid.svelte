@@ -39,7 +39,7 @@
 <style>
   .grid {
     display: flex;
-    gap: 10px;
+    gap: 0;
     height: 100%;
     min-width: max-content;
   }
@@ -49,6 +49,7 @@
     flex-direction: column;
     gap: 8px;
     flex-shrink: 0;
+    min-height: 0;
   }
   .head {
     all: unset;
@@ -56,6 +57,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    margin: 0 3px;
     padding: 4px;
     border-radius: 8px;
     border: 1px solid transparent;
@@ -87,9 +89,18 @@
     flex: 1;
     display: grid;
     grid-template-rows: repeat(var(--rows), minmax(22px, 1fr));
-    border-radius: 8px;
     overflow: hidden;
     min-height: 0;
+  }
+  /* griglia unita: solo gli angoli esterni sono arrotondati */
+  .col:first-child .swatches {
+    border-radius: 8px 0 0 8px;
+  }
+  .col:last-child .swatches {
+    border-radius: 0 8px 8px 0;
+  }
+  .col:first-child:last-child .swatches {
+    border-radius: 8px;
   }
   .sw {
     all: unset;
@@ -99,15 +110,13 @@
     padding: 0 8px 4px;
     font: 500 11px/1 var(--mono);
     color: rgb(255 255 255 / 0.85);
-    transition: transform 0.08s;
   }
   .sw.light {
     color: rgb(0 0 0 / 0.7);
   }
   .sw:hover {
-    transform: scaleX(1.06);
     position: relative;
     z-index: 1;
-    box-shadow: 0 4px 14px rgb(0 0 0 / 0.4);
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.85), inset 0 0 0 3px rgb(0 0 0 / 0.35);
   }
 </style>
