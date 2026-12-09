@@ -4,6 +4,10 @@
   import Composer from './lib/Composer.svelte';
   import Split from './lib/Split.svelte';
   import { app, LAYOUTS } from './lib/state.svelte.js';
+  import { theme } from './lib/theme.svelte.js';
+
+  const THEME_LABEL = { auto: 'Auto', light: 'Chiaro', dark: 'Scuro' };
+  const THEME_NEXT = { auto: 'chiaro', light: 'scuro', dark: 'automatico' };
 
   const MAX_SIDE = 1600; // l'immagine di lavoro viene ridotta per tenere l'analisi veloce
 
@@ -261,6 +265,29 @@
         <button onclick={() => fileInput.click()}>{app.image ? 'Cambia immagine' : 'Carica immagine'}</button>
       </div>
     {/if}
+
+    <button
+      class="theme ghost small"
+      class:alone={!app.hasWork}
+      onclick={() => theme.cycle()}
+      title="Tema: {THEME_LABEL[theme.mode].toLowerCase()}{theme.mode === 'auto' ? ' (segue il sistema)' : ''} — clic per passare a {THEME_NEXT[theme.mode]}"
+      aria-label="Tema: {THEME_LABEL[theme.mode]}. Clic per passare a {THEME_NEXT[theme.mode]}"
+    >
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+        {#if theme.mode === 'light'}
+          <circle cx="10" cy="10" r="3.6" fill="currentColor" />
+          <g stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4" />
+          </g>
+        {:else if theme.mode === 'dark'}
+          <path d="M16.5 12.3A7 7 0 0 1 7.7 3.5a7 7 0 1 0 8.8 8.8z" fill="currentColor" />
+        {:else}
+          <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6" />
+          <path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" />
+        {/if}
+      </svg>
+      {THEME_LABEL[theme.mode]}
+    </button>
   </header>
 
   {#if !app.hasWork}
@@ -355,6 +382,16 @@
   .actions .check {
     margin-right: 8px;
   }
+  .theme {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 84px;
+    justify-content: center;
+  }
+  .theme.alone {
+    margin-left: auto;
+  }
   .actions {
     margin-left: auto;
     display: flex;
@@ -419,7 +456,7 @@
     flex: 1;
     min-width: 0;
     position: relative;
-    background: repeating-conic-gradient(#1a1b20 0 25%, #16171b 0 50%) 0 0 / 24px 24px;
+    background: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 24px 24px;
   }
   .hint {
     position: absolute;
@@ -428,7 +465,7 @@
     transform: translateX(-50%);
     font-size: 12px;
     color: var(--muted);
-    background: rgb(15 16 19 / 0.85);
+    background: var(--overlay);
     padding: 5px 12px;
     border-radius: 999px;
     width: max-content;
@@ -467,7 +504,7 @@
     padding: 3px;
     gap: 2px;
     border-radius: 9px;
-    background: #0d0e11;
+    background: var(--sunken);
     border: 1px solid var(--line);
   }
   .layouts button {
@@ -483,10 +520,11 @@
   }
   .layouts button:hover {
     color: var(--text);
-    background: #1d1f24;
+    background: var(--hover);
   }
   .layouts button.active {
-    background: #2a2d35;
+    background: var(--active);
+    box-shadow: var(--active-shadow);
     color: var(--text);
   }
   /* mini icona del layout: immagine, palette, composizione */
@@ -544,8 +582,8 @@
     right: 24px;
     padding: 10px 16px;
     border-radius: 8px;
-    background: #f1f1f3;
-    color: #111;
+    background: var(--toast-bg);
+    color: var(--toast-text);
     font-weight: 500;
     box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
   }

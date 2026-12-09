@@ -1,6 +1,7 @@
-:root {
-  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+/* Temi: data-theme su <html> vale "dark" o "light" (risolto da theme.svelte.js) */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
   --bg: #0f1013;
   --panel: #15161a;
   --line: #24262c;
@@ -8,7 +9,52 @@
   --text: #ececf0;
   --muted: #8b8e98;
   --accent: #7c9cff;
-  color-scheme: dark;
+  --on-accent: #0b0d18;
+  --btn: #23252b;
+  --btn-hover: #2b2e35;
+  --hover: #1d1f24;
+  --sunken: #0d0e11;
+  --active: #2a2d35;
+  --active-shadow: none;
+  --checker-a: #1a1b20;
+  --checker-b: #16171b;
+  --overlay: rgb(15 16 19 / 0.85);
+  --toast-bg: #f1f1f3;
+  --toast-text: #111;
+  --shadow: rgb(0 0 0 / 0.45);
+  --danger: #ff7a7a;
+  --danger-line: #5a2a2a;
+  --danger-bg: #2a1719;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f3f6;
+  --panel: #ffffff;
+  --line: #e2e3e8;
+  --line-strong: #cdd0d7;
+  --text: #1b1c21;
+  --muted: #696c77;
+  --accent: #4a68e0;
+  --on-accent: #ffffff;
+  --btn: #f1f2f5;
+  --btn-hover: #e6e8ed;
+  --hover: #eff0f3;
+  --sunken: #e9eaee;
+  --active: #ffffff;
+  --active-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  --checker-a: #e7e7eb;
+  --checker-b: #f1f1f4;
+  --overlay: rgb(255 255 255 / 0.9);
+  --toast-bg: #1b1c21;
+  --toast-text: #fff;
+  --shadow: rgb(0 0 0 / 0.18);
+  --danger: #c23a3a;
+  --danger-line: #efc2c2;
+  --danger-bg: #fdeeee;
+}
+:root {
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font-family: var(--font);
   font-size: 14px;
   color: var(--text);
@@ -21,21 +67,21 @@ body { margin: 0; overflow: hidden; }
 button {
   font: inherit;
   color: var(--text);
-  background: #23252b;
+  background: var(--btn);
   border: 1px solid var(--line-strong);
   padding: 7px 14px;
   border-radius: 8px;
   cursor: pointer;
 }
-button:hover { background: #2b2e35; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #0b0d18; font-weight: 600; }
-button:disabled:hover { background: #23252b; }
+button:hover { background: var(--btn-hover); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button:disabled:hover { background: var(--btn); }
 button.primary:hover { filter: brightness(1.08); }
 button.ghost { background: transparent; }
 button.small { padding: 5px 10px; font-size: 13px; border-radius: 7px; }
 button:disabled { opacity: 0.45; cursor: default; }
-button.danger:hover { color: #ff7a7a; border-color: #5a2a2a; background: #2a1719; }
-button.ghost:hover { background: #1f2126; }
+button.danger:hover { color: var(--danger); border-color: var(--danger-line); background: var(--danger-bg); }
+button.ghost:hover { background: var(--hover); }
 
 kbd {
   font: 500 11px var(--mono);

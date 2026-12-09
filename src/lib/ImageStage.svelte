@@ -163,7 +163,7 @@
     cursor: crosshair;
     user-select: none;
     touch-action: none;
-    box-shadow: 0 10px 40px rgb(0 0 0 / 0.45);
+    box-shadow: 0 10px 40px var(--shadow);
   }
   img {
     display: block;

@@ -98,7 +98,7 @@
     height: 34px;
     border-radius: 5px;
     background-repeat: no-repeat;
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .swatches {
     flex: 1;

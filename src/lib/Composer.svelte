@@ -262,7 +262,7 @@
     opacity: 1;
   }
   .x:hover {
-    background: #2b2e35;
+    background: var(--btn-hover);
     color: var(--text);
   }
 
@@ -284,7 +284,7 @@
     cursor: default;
   }
   .rowhead:not(.base):hover {
-    background: #1d1f24;
+    background: var(--hover);
   }
   .rowhead.selected {
     background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -322,7 +322,7 @@
     opacity: 1;
   }
   .rcopy:hover {
-    background: #2b2e35;
+    background: var(--btn-hover);
     color: var(--text);
   }
   .cell {
@@ -352,7 +352,7 @@
     font: inherit;
     font-weight: 600;
     color: var(--text);
-    background: #1d1f24;
+    background: var(--hover);
     border: 1px solid var(--line-strong);
     border-radius: 8px;
     padding: 7px 10px;
@@ -399,7 +399,7 @@
     visibility: hidden;
   }
   .reset:hover {
-    background: #2b2e35;
+    background: var(--btn-hover);
     color: var(--text);
   }
   .adj input {
