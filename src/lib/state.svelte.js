@@ -404,6 +404,36 @@ class AppState {
     }
   }
 
+  /**
+   * Seleziona un gruppo di colori (una riga o una colonna della palette) in un colpo solo:
+   * se sono già tutti selezionati li toglie, altrimenti aggiunge quelli mancanti, in ordine.
+   * items: [{ color, area, kind }]
+   */
+  togglePickGroup(items) {
+    const keyOf = (it) => `${it.area.id}|${it.kind ?? 'palette'}|${it.color.hex}`;
+    const keys = items.map(keyOf);
+    if (!keys.length) return;
+    if (keys.every((k) => this.pickKeys.has(k))) {
+      const drop = new Set(keys);
+      this.picks = this.picks.filter((p) => !drop.has(p.key));
+      return;
+    }
+    const seen = new Set(this.pickKeys);
+    for (const it of items) {
+      const key = keyOf(it);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const c = it.color;
+      this.picks.push({ id: this.newId(), key, hex: c.hex, L: c.L, a: c.a, bb: c.bb, areaColor: it.area.color });
+    }
+  }
+
+  /** Quanti colori del gruppo sono selezionati: 'all' | 'some' | 'none'. */
+  groupState(items) {
+    const n = items.filter((it) => this.pickKeys.has(`${it.area.id}|${it.kind ?? 'palette'}|${it.color.hex}`)).length;
+    return n && n === items.length ? 'all' : n ? 'some' : 'none';
+  }
+
   removePick(id) {
     this.picks = this.picks.filter((p) => p.id !== id);
   }
