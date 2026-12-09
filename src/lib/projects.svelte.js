@@ -56,6 +56,10 @@ function sanitizeAdjRows(list) {
     });
 }
 
+function sanitizeBases(list) {
+  return (Array.isArray(list) ? list : []).filter((b) => b && isNum(b.id) && isHex(b.hex)).map((b) => ({ id: b.id, hex: b.hex.toLowerCase() }));
+}
+
 const sanitizeRowsCount = (v) => (isNum(v) ? Math.min(16, Math.max(1, Math.round(v))) : 6);
 const imageMeta = (v) => (v && typeof v === 'object' ? { name: String(v.name ?? 'immagine').slice(0, 200) } : null);
 const uniqueById = (list) => {
@@ -112,15 +116,20 @@ export function sanitizeProject(d) {
   const imageIds = new Set(images.map((t) => t.id));
   const palettes = uniqueById(
     (Array.isArray(d.palettes) ? d.palettes : [])
-      .filter((p) => p && isNum(p.id) && imageIds.has(p.imageId))
-      .map((p) => ({
-        id: p.id,
-        name: str(p.name, 'Palette'),
-        imageId: p.imageId,
-        areas: sanitizeAreas(p.areas),
-        rows: sanitizeRowsCount(p.rows),
-        showAvg: p.showAvg !== false,
-      }))
+      // palette di un'immagine, oppure libera (imageId null, con i suoi colori base)
+      .filter((p) => p && isNum(p.id) && (imageIds.has(p.imageId) || (p.imageId == null && Array.isArray(p.bases))))
+      .map((p) => {
+        const free = p.imageId == null;
+        return {
+          id: p.id,
+          name: str(p.name, 'Palette'),
+          imageId: free ? null : p.imageId,
+          areas: free ? [] : sanitizeAreas(p.areas),
+          ...(free ? { bases: sanitizeBases(p.bases) } : {}),
+          rows: sanitizeRowsCount(p.rows),
+          showAvg: p.showAvg !== false,
+        };
+      })
   );
   const compositions = uniqueById(
     (Array.isArray(d.compositions) ? d.compositions : [])
@@ -147,7 +156,8 @@ export function sanitizeProject(d) {
   if (!compositions.length) compositions.push({ ...empty.compositions[0], id: next++ });
   const a = d.active && typeof d.active === 'object' ? d.active : {};
   const img = images.find((t) => t.id === a.image) ?? images[0];
-  const pal = palettes.find((p) => p.id === a.palette && p.imageId === img.id) ?? palettes.find((p) => p.imageId === img.id);
+  const pal =
+    palettes.find((p) => p.id === a.palette && (p.imageId === img.id || p.imageId == null)) ?? palettes.find((p) => p.imageId === img.id);
   out.active = {
     image: img.id,
     palette: pal.id,
@@ -279,7 +289,8 @@ class Projects {
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
       thumb,
-      hexes: picks.slice(0, 12).map((p) => p.hex),
+      // anteprima nella barra laterale: i colori selezionati, altrimenti quelli delle palette libere
+      hexes: (picks.length ? picks.map((p) => p.hex) : data.palettes.flatMap((p) => (p.bases ?? []).map((b) => b.hex))).slice(0, 12),
       counts: {
         images: data.images.filter((t) => t.image).length,
         palettes: data.palettes.length,

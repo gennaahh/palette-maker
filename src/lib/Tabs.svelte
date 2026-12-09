@@ -6,7 +6,7 @@
   import { tick } from 'svelte';
 
   /** kind: 'image' | 'palette' | 'composition' */
-  let { kind, label, addTitle, thumbs = false, duplicate = false, onadd } = $props();
+  let { kind, label, addTitle, thumbs = false, duplicate = false, onadd, tools } = $props();
 
   const items = $derived(app.tabsOf(kind));
   const active = $derived(app.activeOf(kind));
@@ -50,6 +50,8 @@
   // le palette sono raggruppate per immagine: un separatore tra un gruppo e l'altro
   const groupStart = (i) => kind === 'palette' && i > 0 && items[i].imageId !== items[i - 1].imageId;
   const thumbOf = (t) => (thumbs ? app.imgs[t.imageId ?? t.id]?.thumb : null);
+  // le palette libere (senza immagine) mostrano i loro primi colori al posto della miniatura
+  const strip = (t) => (kind === 'palette' && t.imageId == null ? (t.bases ?? []).slice(0, 4) : null);
 </script>
 
 <div class="tabbar">
@@ -81,7 +83,11 @@
         ondrop={(e) => { e.preventDefault(); if (dragId != null) app.moveTab(kind, dragId, t.id); dragId = overId = null; }}
         ondragend={() => (dragId = overId = null)}
       >
-        {#if thumbOf(t)}
+        {#if strip(t)}
+          <span class="strip" aria-hidden="true">
+            {#each strip(t) as b (b.id)}<i style:background={b.hex}></i>{:else}<i class="none"></i>{/each}
+          </span>
+        {:else if thumbOf(t)}
           <img class="thumb" src={thumbOf(t)} alt="" />
         {/if}
         {#if editing === t.id}
@@ -122,6 +128,7 @@
       >
     </button>
   {/if}
+  {@render tools?.()}
 </div>
 
 <style>
@@ -193,6 +200,22 @@
     object-fit: cover;
     border-radius: 3px;
     flex-shrink: 0;
+  }
+  .strip {
+    display: flex;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .strip i {
+    flex: 1;
+  }
+  .strip i.none {
+    border: 1px dashed var(--line-strong);
+    border-radius: 3px;
   }
   .rename {
     font: inherit;

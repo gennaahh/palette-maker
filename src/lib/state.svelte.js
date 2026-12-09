@@ -1,5 +1,5 @@
 // Stato condiviso dell'app.
-import { extractPalette, averageColor, adjustColor, defaultAdj } from './color.js';
+import { extractPalette, averageColor, adjustColor, defaultAdj, colorFromHex, toneScale, nextHex } from './color.js';
 
 export const DEFAULT_NAME = 'Senza titolo';
 
@@ -31,7 +31,7 @@ function loadUi() {
   }
 }
 
-const IMG_NAME = 'Immagine', PAL_NAME = 'Palette', COMP_NAME = 'Composizione';
+const IMG_NAME = 'Immagine', PAL_NAME = 'Palette', FREE_NAME = 'Palette libera', COMP_NAME = 'Composizione';
 const stripExt = (n) => n.replace(/\.[^.]+$/, '');
 
 /** Primo nome libero del tipo "Base N". */
@@ -51,8 +51,10 @@ class AppState {
   // Schede del progetto.
   //   images:       { id, name, palette (ultima palette usata), zoom }    — l'immagine sta in imgs[id]
   //   palettes:     { id, name, imageId, areas, rows, showAvg }         — aree selezionate su un'immagine
+  //                 { id, name, imageId: null, areas: [], bases, rows, showAvg } — palette libera, creata da zero:
+  //                 bases = [{ id, hex }], ogni colore base diventa una colonna di toni
   //   compositions: { id, name, picks, adjRows, selectedRowId }
-  // La palette attiva appartiene sempre all'immagine attiva.
+  // La palette attiva appartiene all'immagine attiva, oppure è una palette libera.
   images = $state([]);
   imgs = $state.raw({}); // id scheda -> { src, w, h, data: ImageData, name, blob, thumb }
   palettes = $state([]);
@@ -93,6 +95,16 @@ class AppState {
 
   get image() {
     return this.imgs[this.activeImageId] ?? null;
+  }
+  /** La palette attiva è libera (creata da zero, senza immagine)? */
+  get isFree() {
+    return this.palette?.imageId == null && !!this.palette;
+  }
+  get bases() {
+    return this.palette?.bases ?? [];
+  }
+  set bases(v) {
+    if (this.palette?.bases) this.palette.bases = v;
   }
   get areas() {
     return this.palette?.areas ?? [];
@@ -137,19 +149,28 @@ class AppState {
     if (this.composition) this.composition.selectedRowId = v;
   }
 
-  // palette ordinate per immagine (ordine delle schede immagine), come le mostra la barra
-  palettesOrdered = $derived(this.images.flatMap((t) => this.palettes.filter((p) => p.imageId === t.id)));
+  // palette ordinate per immagine (ordine delle schede immagine), come le mostra la barra; in fondo le libere
+  palettesOrdered = $derived([
+    ...this.images.flatMap((t) => this.palettes.filter((p) => p.imageId === t.id)),
+    ...this.palettes.filter((p) => p.imageId == null),
+  ]);
 
   // c'è qualcosa su cui lavorare (anche senza immagine, se ci sono selezioni o righe salvate)
   hasWork = $derived(
     Object.keys(this.imgs).length > 0 ||
       this.images.length > 1 ||
       this.compositions.length > 1 ||
-      this.compositions.some((c) => c.picks.length || c.adjRows.length)
+      this.compositions.some((c) => c.picks.length || c.adjRows.length) ||
+      this.palettes.some((p) => p.imageId == null)
   );
 
   // palette per area (con cache: durante un trascinamento si ricalcola solo l'area che cambia)
   columns = $derived.by(() => {
+    if (this.isFree) {
+      // palette libera: una colonna di toni per colore base; la "media" è il colore base stesso
+      const rows = this.rows;
+      return this.bases.map((b) => ({ area: { id: b.id, color: b.hex, base: true }, colors: toneScale(b.hex, rows), avg: colorFromHex(b.hex) }));
+    }
     const image = this.image;
     if (!image) return [];
     const rows = this.rows;
@@ -230,6 +251,8 @@ class AppState {
       tab.zoom = 1;
       for (const p of this.palettes) if (p.imageId === tab.id) p.areas = [];
       this.selectedAreaId = null;
+      // con una palette libera attiva si passa alla palette dell'immagine, per selezionarne le aree
+      if (this.isFree) this.selectImage(tab.id);
     } else {
       this.addImageTab(image);
     }
@@ -262,7 +285,10 @@ class AppState {
   selectPalette(id) {
     const pal = this.palettes.find((p) => p.id === id);
     if (!pal) return;
-    if (pal.imageId !== this.activeImageId) {
+    if (pal.imageId == null) {
+      // palette libera: l'immagine attiva resta quella che è
+      if (this.activePaletteId !== id) this.selectedAreaId = null;
+    } else if (pal.imageId !== this.activeImageId) {
       this.activeImageId = pal.imageId;
       this.selectedAreaId = null;
     }
@@ -273,11 +299,12 @@ class AppState {
 
   /** Nuova palette sull'immagine attiva (copia della palette indicata, se c'è). */
   addPalette(from = null) {
-    const pal = this.#makePalette(from?.imageId ?? this.activeImageId, from ? `${from.name} (copia)` : undefined);
+    const pal = this.#makePalette(from ? from.imageId : this.activeImageId, from ? `${from.name} (copia)` : undefined);
     if (from) {
       pal.rows = from.rows;
       pal.showAvg = from.showAvg;
       pal.areas = from.areas.map((a) => ({ ...a, id: this.newId() }));
+      if (from.bases) pal.bases = from.bases.map((b) => ({ ...b, id: this.newId() }));
       this.palettes.splice(this.palettes.findIndex((p) => p.id === from.id) + 1, 0, pal);
     } else {
       this.palettes.push(pal);
@@ -285,9 +312,36 @@ class AppState {
     this.selectPalette(pal.id);
   }
 
+  /** Nuova palette libera, creata da zero (con i colori base indicati); diventa attiva. */
+  addFreePalette(hexes = []) {
+    const pal = {
+      id: this.newId(),
+      name: nextName(FREE_NAME, this.palettes),
+      imageId: null,
+      areas: [],
+      bases: hexes.map((hex) => ({ id: this.newId(), hex })),
+      rows: 6,
+      showAvg: true,
+    };
+    this.palettes.push(pal);
+    this.selectPalette(pal.id);
+    return pal;
+  }
+
   removePalette(id) {
     const pal = this.palettes.find((p) => p.id === id);
     if (!pal) return;
+    if (pal.imageId == null) {
+      const free = this.palettes.filter((p) => p.imageId == null);
+      const i = free.indexOf(pal);
+      this.palettes = this.palettes.filter((p) => p.id !== id);
+      if (this.activePaletteId === id) {
+        const rest = free.filter((p) => p.id !== id);
+        if (rest.length) this.selectPalette(rest[Math.min(i, rest.length - 1)].id);
+        else this.selectImage(this.activeImageId);
+      }
+      return;
+    }
     const group = this.palettes.filter((p) => p.imageId === pal.imageId);
     const i = group.indexOf(pal);
     this.palettes = this.palettes.filter((p) => p.id !== id);
@@ -372,7 +426,10 @@ class AppState {
   /** La scheda contiene lavoro che andrebbe perso chiudendola? */
   tabHasContent(kind, id) {
     if (kind === 'image') return !!this.imgs[id] || this.palettes.some((p) => p.imageId === id && p.areas.length);
-    if (kind === 'palette') return !!this.palettes.find((p) => p.id === id)?.areas.length;
+    if (kind === 'palette') {
+      const p = this.palettes.find((x) => x.id === id);
+      return !!(p && (p.areas.length || p.bases?.length));
+    }
     const c = this.compositions.find((x) => x.id === id);
     return !!(c && (c.picks.length || c.adjRows.length));
   }
@@ -391,8 +448,39 @@ class AppState {
   // ---------------------------------------------------------------------------
 
   removeArea(id) {
-    this.areas = this.areas.filter((a) => a.id !== id);
+    if (this.isFree) this.bases = this.bases.filter((b) => b.id !== id);
+    else this.areas = this.areas.filter((a) => a.id !== id);
     if (this.selectedAreaId === id) this.selectedAreaId = null;
+  }
+
+  // --- colori base della palette libera attiva
+
+  /** Aggiunge colori base in fondo (o li sostituisce tutti); seleziona il primo aggiunto. */
+  addBases(hexes, replace = false) {
+    if (!this.isFree || !hexes.length) return;
+    const added = hexes.map((hex) => ({ id: this.newId(), hex }));
+    this.bases = replace ? added : [...this.bases, ...added];
+    this.selectedAreaId = added[0].id;
+  }
+
+  /** Un colore in più, che si accorda con l'ultimo. */
+  addBase() {
+    this.addBases([nextHex(this.bases.map((b) => b.hex))]);
+  }
+
+  setBase(id, hex) {
+    const b = this.bases.find((x) => x.id === id);
+    if (b) b.hex = hex;
+  }
+
+  moveBase(fromId, toId) {
+    const list = [...this.bases];
+    const from = list.findIndex((b) => b.id === fromId);
+    const to = list.findIndex((b) => b.id === toId);
+    if (from < 0 || to < 0 || from === to) return;
+    const [item] = list.splice(from, 1);
+    list.splice(to, 0, item);
+    this.bases = list;
   }
 
   togglePick(color, area, kind = 'palette') {
@@ -511,8 +599,9 @@ class AppState {
     const v = e.view;
     this.activeCompositionId = this.compositions.some((c) => c.id === v.composition) ? v.composition : this.compositions[0].id;
     const pal = this.palettes.find((p) => p.id === v.palette);
+    // l'immagine attiva deve esistere anche quando la palette è libera
+    if (!pal || pal.imageId == null) this.selectImage(this.images.some((t) => t.id === v.image) ? v.image : this.images[0].id);
     if (pal) this.selectPalette(pal.id);
-    else this.selectImage(this.images.some((t) => t.id === v.image) ? v.image : this.images[0].id);
   }
 
   /** Dati del progetto da salvare (le immagini viaggiano a parte). */
@@ -574,7 +663,7 @@ class AppState {
 export function maxId(d) {
   let m = 0;
   for (const t of d.images) m = Math.max(m, t.id);
-  for (const p of d.palettes) m = Math.max(m, p.id, ...p.areas.map((a) => a.id));
+  for (const p of d.palettes) m = Math.max(m, p.id, ...p.areas.map((a) => a.id), ...(p.bases ?? []).map((b) => b.id));
   for (const c of d.compositions) m = Math.max(m, c.id, ...c.picks.map((p) => p.id), ...c.adjRows.map((r) => r.id));
   return m;
 }

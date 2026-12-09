@@ -88,8 +88,12 @@
     </header>
     <p class="lead">
       {#if isPal}
-        <b>{app.palette?.name}</b>{#if app.imageTab}&nbsp;· {app.imageTab.name}{/if} — {app.columns.length}
-        {app.columns.length === 1 ? 'area' : 'aree'}, {nColors} colori
+        {#if app.isFree}
+          <b>{app.palette?.name}</b> — {app.columns.length} {app.columns.length === 1 ? 'colore base' : 'colori base'}, {nColors} colori
+        {:else}
+          <b>{app.palette?.name}</b>{#if app.imageTab}&nbsp;· {app.imageTab.name}{/if} — {app.columns.length}
+          {app.columns.length === 1 ? 'area' : 'aree'}, {nColors} colori
+        {/if}
       {:else}
         <b>{app.composition?.name}</b> — {app.picks.length} {app.picks.length === 1 ? 'colore' : 'colori'} ×
         {app.adjRows.length + 1} {app.adjRows.length ? 'righe' : 'riga'}, {nColors} colori
@@ -122,7 +126,7 @@
         <input bind:value={prefix} spellcheck="false" aria-label={kind === 'png' ? 'Nome del file' : 'Prefisso delle variabili'} />
       </label>
       {#if isPal}
-        <label class="check"><input type="checkbox" bind:checked={avg} /> Colore medio</label>
+        <label class="check"><input type="checkbox" bind:checked={avg} /> {app.isFree ? 'Colore base' : 'Colore medio'}</label>
       {/if}
     </div>
     {#if kind === 'png'}
@@ -136,7 +140,13 @@
         <p class="hint">Per ogni riga (Base e varianti): nome, regolazioni applicate e colori in HEX, RGB e OKLCH, nell'ordine delle colonne.</p>
       {/if}
     {:else if kind === 'css'}
-      <p class="hint">Variabili <code>--{slug(prefix)}-<i>area</i>-<i>n</i></code>, dal colore più chiaro (1) al più scuro{avg ? `, più --${slug(prefix)}-<area>-avg` : ''}.</p>
+      {#if app.isFree}
+        <p class="hint">Variabili <code>--{slug(prefix)}-<i>colore</i>-<i>n</i></code>, dal tono più chiaro (1) al più scuro{avg ? `, più --${slug(prefix)}-<colore>-base` : ''}.</p>
+      {:else}
+        <p class="hint">Variabili <code>--{slug(prefix)}-<i>area</i>-<i>n</i></code>, dal colore più chiaro (1) al più scuro{avg ? `, più --${slug(prefix)}-<area>-avg` : ''}.</p>
+      {/if}
+    {:else if app.isFree}
+      <p class="hint">Per ogni colore base{avg ? ' il colore stesso e' : ''} la sua scala di toni, dal più chiaro al più scuro, in HEX, RGB e OKLCH.</p>
     {:else}
       <p class="hint">Per ogni area: posizione sull'immagine, colori in HEX, RGB e OKLCH con la quota dell'area che occupano (%){avg ? ', colore medio' : ''}.</p>
     {/if}

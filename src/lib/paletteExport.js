@@ -51,11 +51,13 @@ function paletteData() {
 
 export function buildCss({ prefix, format, avg }) {
   const p = slug(prefix);
-  const lines = [`/* ${app.palette?.name ?? 'Palette'}${app.imageTab ? ` · ${app.imageTab.name}` : ''} — Palette Maker */`, ':root {'];
+  const free = app.isFree;
+  const source = free ? '' : app.imageTab ? ` · ${app.imageTab.name}` : '';
+  const lines = [`/* ${app.palette?.name ?? 'Palette'}${source} — Palette Maker */`, ':root {'];
   for (const { index, col } of paletteData()) {
-    lines.push(`  /* area ${index} */`);
+    lines.push(free ? `  /* colore ${index}: ${col.area.color} */` : `  /* area ${index} */`);
     col.colors.forEach((c, j) => lines.push(`  --${p}-${index}-${j + 1}: ${cssColor(c, format)};`));
-    if (avg) lines.push(`  --${p}-${index}-avg: ${cssColor(col.avg, format)};`);
+    if (avg) lines.push(`  --${p}-${index}-${free ? 'base' : 'avg'}: ${cssColor(col.avg, format)};`);
   }
   lines.push('}');
   return lines.join('\n') + '\n';
@@ -65,6 +67,22 @@ const jsonColor = (c) => ({ hex: c.hex.toUpperCase(), rgb: c.r == null ? fromHex
 
 export function buildJson({ prefix, avg }) {
   const color = jsonColor;
+  if (app.isFree) {
+    // palette libera: per ogni colore base la sua scala di toni
+    const data = {
+      name: app.palette?.name ?? 'Palette',
+      id: slug(prefix),
+      image: null,
+      tonesPerColor: app.rows,
+      colors: paletteData().map(({ index, col }) => ({
+        index,
+        ...(avg ? { base: color(col.avg) } : {}),
+        tones: col.colors.map(color),
+      })),
+      exportedAt: new Date().toISOString(),
+    };
+    return JSON.stringify(data, null, 2) + '\n';
+  }
   const data = {
     name: app.palette?.name ?? 'Palette',
     id: slug(prefix),
@@ -209,7 +227,8 @@ function renderPaletteCanvas({ avg, labels, bg }) {
   if (avg) {
     const y = PAD + rows * CH + 10;
     withRound(g, PAD, y, gridW, avgH, () => {
-      cols.forEach((col, i) => cell(g, PAD + i * CW, y, CW, avgH, col.avg, labels, 'MEDIA'));
+      const caption = app.isFree ? 'BASE' : 'MEDIA';
+      cols.forEach((col, i) => cell(g, PAD + i * CW, y, CW, avgH, col.avg, labels, caption));
     });
   }
   return c;

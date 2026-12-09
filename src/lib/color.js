@@ -22,7 +22,7 @@ export function rgbToHex(r, g, b) {
 }
 
 // PRNG deterministico: stessa area => stessa palette.
-function mulberry32(seed) {
+export function mulberry32(seed) {
   return function () {
     seed |= 0;
     seed = (seed + 0x6d2b79f5) | 0;
@@ -304,4 +304,142 @@ export function adjustColor(c, adj, pivotL = 0.5) {
   L = pivotL + (L - pivotL) * (ct >= 0 ? 1 + ct * 2 : 1 + ct);
 
   return lchToRgb(L, Math.max(0, C), h);
+}
+
+// ---------------------------------------------------------------------------
+// Palette libere (create da zero, senza immagine): toni e armonie, in OKLCH.
+
+/** Colore completo (r, g, b, hex, L, a, bb) da un HEX #rrggbb. */
+export function colorFromHex(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [L, a, bb] = rgbToOklab(r, g, b);
+  return { r, g, b, hex: rgbToHex(r, g, b), L, a, bb };
+}
+
+/** Normalizza un codice colore ("#abc", "AABBCC", "#aabbcc") in #rrggbb minuscolo, o null. */
+export function normalizeHex(s) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(s).trim());
+  if (!m) return null;
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
+  return '#' + h.toLowerCase();
+}
+
+/** Tutti i codici HEX trovati in un testo (separati da spazi, virgole, a capo…). */
+export function parseHexList(text) {
+  const out = [];
+  // senza "#" solo codici a 6 cifre, così parole come "add" non diventano colori
+  for (const m of String(text).matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b|\b([0-9a-f]{6})\b/gi)) {
+    const hex = normalizeHex(m[1] ?? m[2]);
+    if (hex) out.push(hex);
+  }
+  return out;
+}
+
+const TONE_LMAX = 0.96;
+const TONE_LMIN = 0.26;
+
+/**
+ * Scala di n toni di un colore, dal più chiaro al più scuro, con la stessa tonalità.
+ * Il colore base è sempre uno dei toni (esatto), nella posizione che gli spetta per
+ * luminosità; verso gli estremi il croma si riduce, come nelle scale dei design system.
+ */
+export function toneScale(hex, n) {
+  const base = colorFromHex(hex);
+  if (n <= 1) return [base];
+  const L0 = base.L;
+  const C0 = Math.hypot(base.a, base.bb);
+  const h = Math.atan2(base.bb, base.a);
+  let k = Math.round(((TONE_LMAX - L0) / (TONE_LMAX - TONE_LMIN)) * (n - 1));
+  k = Math.min(n - 1, Math.max(0, k));
+  const lMax = Math.max(TONE_LMAX, L0), lMin = Math.min(TONE_LMIN, L0);
+  const tones = [];
+  for (let i = 0; i < n; i++) {
+    if (i === k) {
+      tones.push(base);
+      continue;
+    }
+    let L, C;
+    if (i < k) {
+      const t = (k - i) / k; // 1 = il più chiaro
+      L = L0 + (lMax - L0) * t;
+      C = C0 * (1 - 0.72 * t);
+    } else {
+      const t = (i - k) / (n - 1 - k); // 1 = il più scuro
+      L = L0 + (lMin - L0) * t;
+      C = C0 * (1 - 0.35 * t);
+    }
+    tones.push(lchToRgb(L, C, h));
+  }
+  return tones;
+}
+
+const TAU = Math.PI * 2;
+const GOLDEN = 0.381966 * TAU; // angolo aureo: tonalità ben distribuite
+
+/** Colore "piacevole" casuale: luminosità e croma in un intervallo medio. */
+export function randomHex(rand = Math.random) {
+  return lchToRgb(0.5 + rand() * 0.32, 0.07 + rand() * 0.11, rand() * TAU).hex;
+}
+
+/** Colore successivo a quelli dati: stessa luminosità e croma dell'ultimo, tonalità spostata dell'angolo aureo. */
+export function nextHex(hexes) {
+  if (!hexes.length) return randomHex();
+  const c = colorFromHex(hexes[hexes.length - 1]);
+  const C = Math.max(0.06, Math.hypot(c.a, c.bb));
+  const L = Math.min(0.82, Math.max(0.45, c.L));
+  return lchToRgb(L, C, Math.atan2(c.bb, c.a) + GOLDEN).hex;
+}
+
+export const HARMONIES = [
+  { id: 'random', label: 'Casuale', count: true, base: false },
+  { id: 'analogous', label: 'Analoghi', count: true, base: true },
+  { id: 'monochrome', label: 'Monocromatica', count: true, base: true },
+  { id: 'complementary', label: 'Complementari', base: true, n: 2 },
+  { id: 'split', label: 'Complementari divisi', base: true, n: 3 },
+  { id: 'triad', label: 'Triade', base: true, n: 3 },
+  { id: 'tetrad', label: 'Tetrade', base: true, n: 4 },
+];
+
+/**
+ * Colori di un'armonia a partire da un colore base (rotazioni della tonalità in OKLCH,
+ * a parità di luminosità e croma). Il primo colore è sempre il base, tranne in "Casuale".
+ */
+export function harmony(id, baseHex, count = 5, rand = Math.random) {
+  if (id === 'random') {
+    const h0 = rand() * TAU;
+    return Array.from({ length: count }, (_, i) => lchToRgb(0.48 + rand() * 0.36, 0.06 + rand() * 0.12, h0 + i * GOLDEN).hex);
+  }
+  const b = colorFromHex(baseHex);
+  const L = b.L, C = Math.hypot(b.a, b.bb), h = Math.atan2(b.bb, b.a);
+  const deg = (d) => (d * Math.PI) / 180;
+  const rot = (...ds) => [baseHex, ...ds.map((d) => lchToRgb(L, C, h + deg(d)).hex)];
+  switch (id) {
+    case 'analogous': {
+      // a ventaglio attorno al base: 0, +30, -30, +60, -60…
+      const ds = [];
+      for (let i = 1; ds.length < count - 1; i++) ds.push(Math.ceil(i / 2) * 30 * (i % 2 ? 1 : -1));
+      return rot(...ds);
+    }
+    case 'monochrome': {
+      // stessa tonalità, luminosità distribuite attorno al base
+      const out = [baseHex];
+      for (let i = 1; out.length < count; i++) {
+        const step = Math.ceil(i / 2) * (0.6 / count) * (i % 2 ? 1 : -1);
+        let l = L + step;
+        if (l > 0.95 || l < 0.2) l = L - step;
+        out.push(lchToRgb(Math.min(0.95, Math.max(0.2, l)), C * (1 - Math.abs(l - L) * 0.6), h).hex);
+      }
+      return out;
+    }
+    case 'complementary':
+      return rot(180);
+    case 'split':
+      return rot(150, 210);
+    case 'triad':
+      return rot(120, 240);
+    case 'tetrad':
+      return rot(90, 180, 270);
+    default:
+      return [baseHex];
+  }
 }

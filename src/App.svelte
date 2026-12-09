@@ -13,6 +13,8 @@
   import PresetsDialog from './lib/PresetsDialog.svelte';
   import Tabs from './lib/Tabs.svelte';
   import ExportDialog from './lib/ExportDialog.svelte';
+  import GenerateDialog from './lib/GenerateDialog.svelte';
+  import { harmony } from './lib/color.js';
   import { history } from './lib/history.svelte.js';
   import { presets, jsonFormat, PRESET_FORMAT } from './lib/presets.svelte.js';
   import { onMount } from 'svelte';
@@ -25,6 +27,7 @@
   let ready = $state(false);
   let exportOpen = $state(false);
   let exportSource = $state('palette');
+  let generateOpen = $state(false);
 
   // riapre l'ultimo progetto e attiva il salvataggio automatico
   onMount(async () => {
@@ -69,6 +72,19 @@
   function openCompositionExport() {
     exportSource = 'composition';
     exportOpen = true;
+  }
+
+  // palette creata da zero, senza immagine: parte da qualche colore casuale ben accordato
+  function newFreePalette(fromStart = false) {
+    app.addFreePalette(harmony('random', null, 5));
+    // dalla schermata iniziale non serve il pannello dell'immagine
+    if (fromStart && showsImage) app.layout = 'colors';
+    else if (app.layout === 'compose') app.layout = 'colors';
+  }
+
+  // lavorare sull'immagine riporta alla palette dell'immagine
+  function onStagePointer() {
+    if (app.isFree) app.selectImage(app.activeImageId);
   }
 
   function addImageTab() {
@@ -139,7 +155,7 @@
       return;
     }
     if (e.target instanceof HTMLInputElement) return;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && app.selectedAreaId != null && showsImage) {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && app.selectedAreaId != null && (app.isFree ? app.layout !== 'compose' : showsImage)) {
       e.preventDefault();
       app.removeArea(app.selectedAreaId);
     } else if (e.key === 'Escape') {
@@ -210,6 +226,9 @@
       <button class="primary" onclick={() => fileInput.click()}>Scegli immagine…</button>
       <button class="ghost" onclick={loadSample}>Usa un'immagine di esempio</button>
     </div>
+    <div class="or"><span>oppure</span></div>
+    <button class="ghost" onclick={() => newFreePalette(!app.hasWork)}>Crea una palette da zero</button>
+    <p class="sub">Scegli i colori a mano, da un'armonia o incollando dei codici HEX: ognuno diventa una scala di toni.</p>
   </div>
 {/snippet}
 
@@ -228,7 +247,7 @@
         {@render dropZone()}
       </div>
     {:else}
-      <div class="stage-area">
+      <div class="stage-area" onpointerdowncapture={onStagePointer}>
         {#key app.activeImageId}
           <ImageStage
             src={app.image.src}
@@ -256,18 +275,31 @@
       thumbs={app.images.length > 1}
       duplicate
       onadd={() => app.addPalette()}
-    />
+    >
+      {#snippet tools()}
+        <button class="tab-tool" title="Nuova palette da zero, senza immagine" aria-label="Nuova palette da zero" onclick={() => newFreePalette()}>
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"
+            ><rect x="1.5" y="3.5" width="3.5" height="9" rx="1" /><rect x="6.25" y="3.5" width="3.5" height="9" rx="1" /><path d="M13 5.5v5M10.5 8h5" stroke-linecap="round" /></svg
+          >
+        </button>
+      {/snippet}
+    </Tabs>
     <div class="pane-bar">
-      <span class="muted">{app.columns.length} {app.columns.length === 1 ? 'area' : 'aree'}</span>
+      {#if app.isFree}
+        <span class="muted">{app.bases.length} {app.bases.length === 1 ? 'colore' : 'colori'}</span>
+        <button class="small" onclick={() => (generateOpen = true)} title="Colori da un'armonia, casuali o da codici HEX">Genera…</button>
+      {:else}
+        <span class="muted">{app.columns.length} {app.columns.length === 1 ? 'area' : 'aree'}</span>
+      {/if}
       <div class="spacer"></div>
       <label class="slider">
-        <span>Colori per area</span>
+        <span>{app.isFree ? 'Toni per colore' : 'Colori per area'}</span>
         <input type="range" min="1" max="16" bind:value={app.rows} />
         <output>{app.rows}</output>
       </label>
-      <label class="check">
+      <label class="check" title={app.isFree ? 'Mostra la riga dei colori base' : 'Mostra la riga dei colori medi'}>
         <input type="checkbox" bind:checked={app.showAvg} />
-        Media
+        {app.isFree ? 'Base' : 'Media'}
       </label>
       <button class="small" disabled={!app.columns.length} onclick={() => { exportSource = 'palette'; exportOpen = true; }} title="Esporta la palette in CSS o JSON">Esporta</button>
     </div>
@@ -276,7 +308,15 @@
         <PaletteGrid oncopy={copyText} />
       {:else}
         <div class="placeholder">
-          {#if !app.image}
+          {#if app.isFree}
+            <div>
+              Questa palette non ha ancora colori.<br />Aggiungine uno e sceglilo con il selettore, oppure generali da un'armonia o da codici HEX.
+              <div class="row ph-actions">
+                <button onclick={() => app.addBase()}>Aggiungi colore</button>
+                <button class="primary" onclick={() => (generateOpen = true)}>Genera…</button>
+              </div>
+            </div>
+          {:else if !app.image}
             Questa palette appartiene a <b>{app.imageTab?.name}</b>, che non ha ancora un'immagine.<br />Caricane una e seleziona delle aree per estrarne i colori.
           {:else if showsImage}
             Seleziona una o più aree sull'immagine:<br />per ognuna comparirà qui una colonna di colori, ordinati a gradiente.
@@ -428,6 +468,7 @@
 
   <PresetsDialog />
   <ExportDialog bind:open={exportOpen} source={exportSource} />
+  <GenerateDialog bind:open={generateOpen} />
 
   {#if toast.message}
     <div class="toast" role="status">{toast.message}</div>
@@ -596,6 +637,47 @@
     display: flex;
     justify-content: center;
     gap: 10px;
+  }
+  .or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 26px 0 18px;
+    color: var(--muted);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .or::before,
+  .or::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+  .drop .sub {
+    margin: 10px 0 0;
+    font-size: 13px;
+  }
+  .ph-actions {
+    margin-top: 16px;
+  }
+  .tab-tool {
+    flex-shrink: 0;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+  }
+  .tab-tool:hover {
+    background: var(--hover);
+    color: var(--text);
   }
 
   .work {
