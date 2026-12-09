@@ -13,6 +13,7 @@
   import PresetsDialog from './lib/PresetsDialog.svelte';
   import Tabs from './lib/Tabs.svelte';
   import ExportDialog from './lib/ExportDialog.svelte';
+  import { history } from './lib/history.svelte.js';
   import { presets, jsonFormat, PRESET_FORMAT } from './lib/presets.svelte.js';
   import { onMount } from 'svelte';
 
@@ -28,6 +29,7 @@
   // riapre l'ultimo progetto e attiva il salvataggio automatico
   onMount(async () => {
     await projects.init();
+    history.init();
     ready = true;
   });
 
@@ -110,7 +112,28 @@
     return true;
   }
 
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const MOD = isMac ? '⌘' : 'Ctrl';
+  // nei campi di testo Ctrl+Z resta quello del browser
+  const isTextField = (el) =>
+    el instanceof HTMLTextAreaElement || el?.isContentEditable || (el instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button'].includes(el.type));
+
+  function undo() {
+    if (!history.undo()) toast.show('Niente da annullare', 1200);
+  }
+  function redo() {
+    if (!history.redo()) toast.show('Niente da ripetere', 1200);
+  }
+
   function onKey(e) {
+    const mod = isMac ? e.metaKey : e.ctrlKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.altKey && (k === 'z' || (k === 'y' && !isMac)) && ready && !isTextField(e.target) && !document.querySelector('dialog[open]')) {
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) redo();
+      else undo();
+      return;
+    }
     if (e.altKey && !e.ctrlKey && !e.metaKey && app.hasWork && switchTab(e)) {
       e.preventDefault();
       return;
@@ -306,6 +329,18 @@
     </div>
 
     {#if app.hasWork}
+      <div class="history">
+        <button class="ghost small" onclick={undo} disabled={!history.canUndo} title="Annulla ({MOD}+Z)" aria-label="Annulla">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+            ><path d="M7.5 5 4 8.5 7.5 12" /><path d="M4.5 8.5h7a4 4 0 0 1 0 8H9" /></svg
+          >
+        </button>
+        <button class="ghost small" onclick={redo} disabled={!history.canRedo} title="Ripeti ({MOD}+Shift+Z{isMac ? '' : ' o Ctrl+Y'})" aria-label="Ripeti">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+            ><path d="M12.5 5 16 8.5 12.5 12" /><path d="M15.5 8.5h-7a4 4 0 0 0 0 8H11" /></svg
+          >
+        </button>
+      </div>
       <div class="layouts" role="radiogroup" aria-label="Layout della pagina">
         {#each LAYOUTS as l}
           <button
@@ -603,6 +638,16 @@
     text-decoration: underline;
   }
 
+  .history {
+    display: flex;
+    gap: 2px;
+    margin-left: -10px;
+  }
+  .history button {
+    display: grid;
+    place-items: center;
+    padding: 5px 7px;
+  }
   .layouts {
     display: flex;
     padding: 3px;

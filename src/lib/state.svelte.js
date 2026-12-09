@@ -242,7 +242,7 @@ class AppState {
     if (i < 0) return;
     const img = this.imgs[id];
     if (img) {
-      URL.revokeObjectURL(img.src);
+      // l'URL dell'immagine resta valido: annulla può riportare la scheda
       const { [id]: _, ...rest } = this.imgs;
       this.imgs = rest;
     }
@@ -470,6 +470,49 @@ class AppState {
 
   resetSize(layout, key) {
     this.sizes[layout][key] = DEFAULT_SIZES[layout][key];
+  }
+
+  // ---------------------------------------------------------------------------
+  // cronologia (annulla / ripeti): vedi history.svelte.js
+
+  /**
+   * Stato del progetto per la cronologia. key: solo il contenuto (schede, aree, colori,
+   * righe, immagini), senza ciò che è "vista" (schede attive, riga selezionata):
+   * cambiare scheda non crea un passo da annullare.
+   */
+  historyState() {
+    const data = { images: this.images.map((t) => ({ id: t.id, name: t.name })), palettes: this.palettes, compositions: this.compositions };
+    const json = JSON.stringify(data);
+    const content = JSON.stringify(data, (k, v) => (k === 'selectedRowId' ? undefined : v));
+    const imgs = this.imgs;
+    const imgKey = Object.entries(imgs).map(([id, img]) => `${id}:${img.src}`).join(',');
+    return {
+      projectId: this.projectId,
+      key: content + '|' + imgKey,
+      json,
+      imgs,
+      view: { image: this.activeImageId, palette: this.activePaletteId, composition: this.activeCompositionId },
+    };
+  }
+
+  /** Riporta il progetto a uno stato della cronologia, mostrando le schede di allora. */
+  restoreHistory(e) {
+    const data = JSON.parse(e.json);
+    const prev = new Map(this.images.map((t) => [t.id, t]));
+    this.images = data.images.map((t) => ({ id: t.id, name: t.name, palette: prev.get(t.id)?.palette ?? null, zoom: prev.get(t.id)?.zoom ?? 1 }));
+    // le immagini cambiate (tolte o ritornate) vanno riscritte nello storage
+    for (const id of new Set([...Object.keys(this.imgs), ...Object.keys(e.imgs)])) {
+      if (this.imgs[id] !== e.imgs[id]) this.dirtyImages.add(Number(id));
+    }
+    this.imgs = e.imgs;
+    this.palettes = data.palettes;
+    this.compositions = data.compositions;
+    this.selectedAreaId = null;
+    const v = e.view;
+    this.activeCompositionId = this.compositions.some((c) => c.id === v.composition) ? v.composition : this.compositions[0].id;
+    const pal = this.palettes.find((p) => p.id === v.palette);
+    if (pal) this.selectPalette(pal.id);
+    else this.selectImage(this.images.some((t) => t.id === v.image) ? v.image : this.images[0].id);
   }
 
   /** Dati del progetto da salvare (le immagini viaggiano a parte). */

@@ -16,6 +16,8 @@
     ['Spazio + trascina', 'sposta la vista ingrandita'],
     ['Tasto centrale + trascina', 'sposta la vista ingrandita'],
     [`${mod} + V`, 'incolla un\'immagine (in una nuova scheda)'],
+    [`${mod} + Z`, 'annulla'],
+    [isMac ? '⌘ + Shift + Z' : 'Ctrl + Shift + Z / Ctrl + Y', 'ripeti'],
     ['Alt + 1…9', 'scheda N della sezione sotto il puntatore'],
     ['Doppio clic su una scheda', 'rinominala'],
     ['Clic centrale su una scheda', 'chiudila'],
