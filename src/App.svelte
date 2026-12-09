@@ -12,6 +12,7 @@
   import InfoButton from './lib/InfoButton.svelte';
   import PresetsDialog from './lib/PresetsDialog.svelte';
   import Tabs from './lib/Tabs.svelte';
+  import ExportDialog from './lib/ExportDialog.svelte';
   import { presets, jsonFormat, PRESET_FORMAT } from './lib/presets.svelte.js';
   import { onMount } from 'svelte';
 
@@ -21,6 +22,7 @@
   let dragOver = $state(false);
   let fileInput;
   let ready = $state(false);
+  let exportOpen = $state(false);
 
   // riapre l'ultimo progetto e attiva il salvataggio automatico
   onMount(async () => {
@@ -238,6 +240,7 @@
         <input type="checkbox" bind:checked={app.showAvg} />
         Media
       </label>
+      <button class="small" disabled={!app.columns.length} onclick={() => (exportOpen = true)} title="Esporta la palette in CSS o JSON">Esporta</button>
     </div>
     <div class="grid-wrap">
       {#if app.columns.length}
@@ -383,6 +386,7 @@
   {/if}
 
   <PresetsDialog />
+  <ExportDialog bind:open={exportOpen} />
 
   {#if toast.message}
     <div class="toast" role="status">{toast.message}</div>
