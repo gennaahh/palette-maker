@@ -177,9 +177,10 @@
       bind:selectedId={app.selectedAreaId}
       onremove={(id) => app.removeArea(id)}
       newId={app.newId}
+      bind:zoom={app.zoom}
     />
     <div class="hint">
-      Trascina sull'immagine per selezionare un'area · trascina un'area per spostarla · angoli per ridimensionare · <kbd>Canc</kbd> per eliminare
+      Trascina sull'immagine per selezionare un'area · trascina un'area per spostarla · angoli per ridimensionare · <kbd>Canc</kbd> per eliminare · <kbd>Ctrl</kbd>+rotellina per lo zoom, <kbd>Spazio</kbd>+trascina per spostarti
     </div>
   </section>
   {/if}

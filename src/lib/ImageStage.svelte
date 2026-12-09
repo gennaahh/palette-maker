@@ -1,16 +1,78 @@
 <script>
   // Mostra l'immagine e gestisce la selezione di aree rettangolari:
   // trascina sul vuoto per creare, trascina un'area per spostarla, gli angoli per ridimensionarla.
-  let { src, imgW, imgH, areas = $bindable(), selectedId = $bindable(), onremove, newId } = $props();
+  // Zoom: 1 = l'immagine entra interamente nella sezione. Ctrl/⌘ + rotellina zooma sul cursore;
+  // quando è ingrandita ci si sposta con la rotellina, le barre, Spazio + trascina o il tasto centrale.
+  import { onMount, tick } from 'svelte';
 
-  let boxW = $state(0);
-  let boxH = $state(0);
+  let { src, imgW, imgH, areas = $bindable(), selectedId = $bindable(), onremove, newId, zoom = $bindable(1) } = $props();
+
+  const PAD = 24;
+  const ZMIN = 1;
+  const ZMAX = 8;
+
+  let frameW = $state(0);
+  let frameH = $state(0);
+  let boxEl = $state();
   let stageEl = $state();
 
-  // dimensione visualizzata: l'immagine entra interamente nel box
-  const scale = $derived(boxW && boxH ? Math.min(boxW / imgW, boxH / imgH) : 0);
-  const dispW = $derived(imgW * scale);
-  const dispH = $derived(imgH * scale);
+  // scala "adatta": misurata sul contenitore esterno, così le barre di scorrimento non la fanno oscillare
+  const fit = $derived(frameW && frameH ? Math.min((frameW - PAD * 2) / imgW, (frameH - PAD * 2) / imgH) : 0);
+  const scale = $derived(fit * zoom);
+  const dispW = $derived(Math.floor(imgW * scale));
+  const dispH = $derived(Math.floor(imgH * scale));
+
+  /** Cambia zoom tenendo fermo il punto dell'immagine sotto (cx, cy); di default il centro della vista. */
+  async function setZoom(z, cx, cy) {
+    z = clamp(z, ZMIN, ZMAX);
+    if (!boxEl || !stageEl || z === zoom) return;
+    const r = boxEl.getBoundingClientRect();
+    if (cx == null) {
+      cx = r.left + r.width / 2;
+      cy = r.top + r.height / 2;
+    }
+    const s = stageEl.getBoundingClientRect();
+    const fx = (cx - s.left) / s.width;
+    const fy = (cy - s.top) / s.height;
+    zoom = z;
+    await tick();
+    const s2 = stageEl.getBoundingClientRect();
+    boxEl.scrollLeft += s2.left + fx * s2.width - cx;
+    boxEl.scrollTop += s2.top + fy * s2.height - cy;
+  }
+
+  // lo slider lavora in scala logaritmica: ogni tratto raddoppia lo zoom
+  const zoomLog = $derived(Math.log2(zoom));
+
+  function onWheel(e) {
+    if (!(e.ctrlKey || e.metaKey)) return; // senza modificatore: scorrimento normale
+    e.preventDefault();
+    setZoom(zoom * Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY);
+  }
+
+  onMount(() => {
+    // listener non passivo, necessario per bloccare lo zoom della pagina del browser
+    boxEl.addEventListener('wheel', onWheel, { passive: false });
+    // tornando su questa vista con uno zoom già attivo, si riparte dal centro
+    requestAnimationFrame(() => {
+      boxEl.scrollLeft = (boxEl.scrollWidth - boxEl.clientWidth) / 2;
+      boxEl.scrollTop = (boxEl.scrollHeight - boxEl.clientHeight) / 2;
+    });
+    return () => boxEl.removeEventListener('wheel', onWheel);
+  });
+
+  // Spazio tenuto premuto: trascinando si sposta la vista invece di selezionare
+  let spaceHeld = $state(false);
+  let panning = $state(false);
+  function onKeyDown(e) {
+    if (e.code === 'Space' && !e.repeat && e.target === document.body) {
+      e.preventDefault();
+      spaceHeld = true;
+    }
+  }
+  function onKeyUp(e) {
+    if (e.code === 'Space') spaceHeld = false;
+  }
 
   const LABEL_COLORS = ['#ff5d73', '#4cc9f0', '#ffd166', '#7bd88f', '#c77dff', '#ff9f1c', '#2ec4b6', '#f72585', '#a0c4ff', '#e9ff70'];
 
@@ -39,8 +101,29 @@
     areas = areas.map((a) => (a.id === id ? { ...a, ...patch } : a));
   }
 
+  function startPan(e) {
+    e.preventDefault();
+    panning = true;
+    const sx = e.clientX, sy = e.clientY, sl = boxEl.scrollLeft, st = boxEl.scrollTop;
+    const move = (ev) => {
+      boxEl.scrollLeft = sl - (ev.clientX - sx);
+      boxEl.scrollTop = st - (ev.clientY - sy);
+    };
+    const up = () => {
+      panning = false;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  function onBoxDown(e) {
+    if (e.button === 1 || (e.button === 0 && spaceHeld)) startPan(e);
+  }
+
   function onStageDown(e) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || spaceHeld) return;
     const p = toImg(e);
     const id = newId();
     const used = new Set(areas.map((a) => a.color));
@@ -52,7 +135,7 @@
   }
 
   function onAreaDown(e, area) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || spaceHeld) return;
     e.stopPropagation();
     selectedId = area.id;
     drag = { mode: 'move', id: area.id, start: toImg(e), orig: { ...area } };
@@ -103,8 +186,19 @@
   const pct = (v, tot) => `${(v / tot) * 100}%`;
 </script>
 
-<div class="box" bind:clientWidth={boxW} bind:clientHeight={boxH}>
-  {#if scale}
+<svelte:window onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={() => (spaceHeld = false)} />
+
+<div class="frame" bind:clientWidth={frameW} bind:clientHeight={frameH}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="box"
+  class:pan={spaceHeld}
+  class:panning
+  bind:this={boxEl}
+  onpointerdowncapture={onBoxDown}
+>
+  <div class="pad" style:padding="{PAD}px">
+  {#if scale > 0}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="stage"
@@ -149,14 +243,105 @@
       {/each}
     </div>
   {/if}
+  </div>
+</div>
+
+<div class="zoombar">
+  <button class="zbtn" title="Riduci" aria-label="Riduci zoom" disabled={zoom <= ZMIN} onclick={() => setZoom(zoom / 1.25)}>−</button>
+  <input
+    type="range"
+    min="0"
+    max={Math.log2(ZMAX)}
+    step="0.01"
+    value={zoomLog}
+    aria-label="Zoom immagine"
+    oninput={(e) => setZoom(2 ** +e.currentTarget.value)}
+  />
+  <button class="zbtn" title="Ingrandisci" aria-label="Aumenta zoom" disabled={zoom >= ZMAX} onclick={() => setZoom(zoom * 1.25)}>+</button>
+  <span class="zval">{Math.round(zoom * 100)}%</span>
+  <button class="zfit" title="Adatta l'immagine alla sezione" disabled={zoom === 1} onclick={() => setZoom(1)}>Adatta</button>
+</div>
 </div>
 
 <style>
+  .frame {
+    position: absolute;
+    inset: 0;
+  }
   .box {
     position: absolute;
-    inset: 24px;
+    inset: 0;
+    overflow: auto;
+  }
+  .pad {
+    min-width: 100%;
+    min-height: 100%;
+    width: max-content;
     display: grid;
     place-items: center;
+  }
+  .box.pan,
+  .box.pan .stage,
+  .box.pan .area {
+    cursor: grab;
+  }
+  .box.panning,
+  .box.panning .stage,
+  .box.panning .area {
+    cursor: grabbing;
+  }
+  .zoombar {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 10px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    box-shadow: 0 4px 16px var(--shadow);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .zoombar input {
+    width: 120px;
+    margin: 0;
+  }
+  .zbtn,
+  .zfit {
+    all: unset;
+    cursor: pointer;
+    border-radius: 6px;
+    color: var(--text);
+    text-align: center;
+  }
+  .zbtn {
+    width: 22px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 15px;
+  }
+  .zfit {
+    padding: 3px 8px;
+  }
+  .zbtn:hover,
+  .zfit:hover {
+    background: var(--btn-hover);
+  }
+  .zbtn:disabled,
+  .zfit:disabled {
+    opacity: 0.35;
+    cursor: default;
+    background: none;
+  }
+  .zval {
+    min-width: 38px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
   }
   .stage {
     position: relative;

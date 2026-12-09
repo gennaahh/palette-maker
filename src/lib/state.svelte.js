@@ -63,6 +63,7 @@ class AppState {
   rows = $state(6);
   showHex = $state(true);
   showAvg = $state(true);
+  zoom = $state(1); // zoom dell'immagine (1 = adatta alla sezione)
 
   // composizione
   picks = $state([]); // colori selezionati: { id, key, hex, L, a, bb, areaColor }
@@ -132,6 +133,7 @@ class AppState {
     this.image = image;
     this.areas = [];
     this.selectedAreaId = null;
+    this.zoom = 1;
     this.#cache = new Map();
     // i colori già selezionati restano: si possono combinare colori da più immagini
   }
