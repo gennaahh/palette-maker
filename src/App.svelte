@@ -21,6 +21,12 @@
     app.saveUi();
   });
 
+  // selezioni e righe di composizione restano salvate nel browser
+  $effect(() => {
+    JSON.stringify([app.picks, app.adjRows, app.selectedRowId]);
+    app.saveWork();
+  });
+
   async function loadBlob(blob, name = 'immagine') {
     if (!blob || !blob.type.startsWith('image/')) return;
     const url = URL.createObjectURL(blob);
@@ -134,7 +140,31 @@
 
 <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={onFile} />
 
+{#snippet dropZone()}
+  <div class="drop">
+    <div class="step">Passo 1 · opzionale</div>
+    <h1>Carica un'immagine</h1>
+    <p>Trascinala qui, incollala con <kbd>Ctrl</kbd>+<kbd>V</kbd> oppure sceglila dal disco.</p>
+    <div class="row">
+      <button class="primary" onclick={() => fileInput.click()}>Scegli immagine…</button>
+      <button class="ghost" onclick={loadSample}>Usa un'immagine di esempio</button>
+    </div>
+  </div>
+{/snippet}
+
 {#snippet imagePane()}
+  {#if !app.image}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <section
+      class="canvas-pane empty-pane"
+      class:over={dragOver}
+      ondragover={(e) => { e.preventDefault(); dragOver = true; }}
+      ondragleave={() => (dragOver = false)}
+      ondrop={onDrop}
+    >
+      {@render dropZone()}
+    </section>
+  {:else}
   <section class="canvas-pane">
     <ImageStage
       src={app.image.src}
@@ -149,6 +179,7 @@
       Trascina sull'immagine per selezionare un'area · trascina un'area per spostarla · angoli per ridimensionare · <kbd>Canc</kbd> per eliminare
     </div>
   </section>
+  {/if}
 {/snippet}
 
 {#snippet palettePane()}
@@ -172,7 +203,9 @@
         <PaletteGrid oncopy={copyText} />
       {:else}
         <div class="placeholder">
-          {#if showsImage}
+          {#if !app.image}
+            Carica un'immagine e seleziona delle aree per estrarne i colori.<br />Selezioni e righe della composizione salvate restano disponibili.
+          {:else if showsImage}
             Seleziona una o più aree sull'immagine:<br />per ognuna comparirà qui una colonna di colori, ordinati a gradiente.
           {:else}
             Nessuna area selezionata.<br />Passa al layout <button class="link" onclick={() => (app.layout = 'full')}>Completo</button> per selezionarle sull'immagine.
@@ -198,7 +231,7 @@
       Palette Maker
     </div>
 
-    {#if app.image}
+    {#if app.hasWork}
       <div class="layouts" role="radiogroup" aria-label="Layout della pagina">
         {#each LAYOUTS as l}
           <button
@@ -225,12 +258,12 @@
         {#if app.areas.length && showsImage}
           <button class="ghost" onclick={() => { app.areas = []; app.selectedAreaId = null; }}>Cancella aree</button>
         {/if}
-        <button onclick={() => fileInput.click()}>Cambia immagine</button>
+        <button onclick={() => fileInput.click()}>{app.image ? 'Cambia immagine' : 'Carica immagine'}</button>
       </div>
     {/if}
   </header>
 
-  {#if !app.image}
+  {#if !app.hasWork}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <main
       class="empty"
@@ -239,15 +272,7 @@
       ondragleave={() => (dragOver = false)}
       ondrop={onDrop}
     >
-      <div class="drop">
-        <div class="step">Passo 1 · opzionale</div>
-        <h1>Carica un'immagine</h1>
-        <p>Trascinala qui, incollala con <kbd>Ctrl</kbd>+<kbd>V</kbd> oppure sceglila dal disco.</p>
-        <div class="row">
-          <button class="primary" onclick={() => fileInput.click()}>Scegli immagine…</button>
-          <button class="ghost" onclick={loadSample}>Usa un'immagine di esempio</button>
-        </div>
-      </div>
+      {@render dropZone()}
     </main>
   {:else}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -354,7 +379,14 @@
     text-align: center;
     transition: border-color 0.15s, background 0.15s;
   }
-  .empty.over .drop {
+  .empty-pane {
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: var(--bg);
+  }
+  .empty.over .drop,
+  .empty-pane.over .drop {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 8%, transparent);
   }

@@ -11,6 +11,7 @@ Generatore di palette di colori nel browser, fatto con Svelte 5 e Vite. Nessun b
 3. **Palette:** per ogni area compare una colonna di colori, ordinati a gradiente dal più chiaro al più scuro, più il colore medio dell'area. Lo slider "Colori per area" sceglie quanti colori estrarre.
 4. **Composizione:** clicca i colori della palette per selezionarli (l'icona in alto a destra copia l'HEX). Formano la riga "Base" di una seconda griglia; ogni riga aggiunta applica a tutti i colori base le sue regolazioni di luminosità, contrasto, saturazione, tonalità, temperatura e tinta. Le colonne si riordinano trascinando le intestazioni; clic su un colore per copiarlo, "Copia" su una riga per copiarla intera.
 5. **Layout:** Completo, Selezione (immagine + palette), Colori (palette + composizione, senza immagine), Composizione. Le sezioni si ridimensionano trascinando i divisori; doppio clic su un divisore o "Ripristina dimensioni" per tornare ai valori di default. Layout e dimensioni restano salvati nel browser.
+6. **Salvataggio:** i colori selezionati e le righe della composizione restano salvati nel browser (localStorage) e si ritrovano riaprendo la pagina. L'immagine e le aree invece non vengono salvate: per estrarre altri colori va ricaricata.
 
 I colori si estraggono con k-means nello spazio colore OKLab; ogni colore è un pixel reale dell'immagine. Il colore medio e tutte le regolazioni sono calcolati in OKLab/OKLCH; i colori che escono dalla gamma sRGB vengono riportati dentro riducendo la saturazione, senza spostarne la tinta.
 

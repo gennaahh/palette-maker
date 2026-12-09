@@ -16,6 +16,31 @@ const DEFAULT_SIZES = {
 };
 
 const UI_KEY = 'palette-maker:ui';
+const WORK_KEY = 'palette-maker:work';
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// selezioni e righe salvate; i dati non validi vengono scartati
+function loadWork() {
+  try {
+    const w = JSON.parse(localStorage.getItem(WORK_KEY));
+    if (!w) return null;
+    const picks = (Array.isArray(w.picks) ? w.picks : []).filter(
+      (p) => p && isNum(p.id) && typeof p.hex === 'string' && /^#[0-9a-f]{6}$/i.test(p.hex) && isNum(p.L) && isNum(p.a) && isNum(p.bb)
+    );
+    const adjRows = (Array.isArray(w.adjRows) ? w.adjRows : [])
+      .filter((r) => r && isNum(r.id) && r.adj && typeof r.adj === 'object')
+      .map((r) => {
+        const adj = defaultAdj();
+        for (const k in adj) if (isNum(r.adj[k])) adj[k] = r.adj[k];
+        return { id: r.id, name: String(r.name ?? 'Variante'), adj };
+      });
+    const selectedRowId = adjRows.some((r) => r.id === w.selectedRowId) ? w.selectedRowId : null;
+    return { picks, adjRows, selectedRowId };
+  } catch {
+    return null;
+  }
+}
 
 function loadUi() {
   try {
@@ -57,7 +82,18 @@ class AppState {
       this.layout = ui.layout;
       this.sizes = ui.sizes;
     }
+    const work = loadWork();
+    if (work) {
+      this.picks = work.picks;
+      this.adjRows = work.adjRows;
+      this.selectedRowId = work.selectedRowId;
+      // i nuovi id partono dopo quelli salvati
+      this.#nextId = Math.max(0, ...work.picks.map((p) => p.id), ...work.adjRows.map((r) => r.id)) + 1;
+    }
   }
+
+  // c'è qualcosa su cui lavorare (anche senza immagine, se ci sono selezioni o righe salvate)
+  hasWork = $derived(!!this.image || this.picks.length > 0 || this.adjRows.length > 0);
 
   newId = () => this.#nextId++;
 
@@ -154,6 +190,17 @@ class AppState {
 
   resetSize(layout, key) {
     this.sizes[layout][key] = DEFAULT_SIZES[layout][key];
+  }
+
+  saveWork() {
+    try {
+      localStorage.setItem(
+        WORK_KEY,
+        JSON.stringify({ picks: this.picks, adjRows: this.adjRows, selectedRowId: this.selectedRowId })
+      );
+    } catch {
+      /* storage non disponibile o pieno */
+    }
   }
 
   saveUi() {
