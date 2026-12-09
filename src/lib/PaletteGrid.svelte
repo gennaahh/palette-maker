@@ -1,6 +1,6 @@
 <script>
   // Griglia: una colonna per area, colori ordinati dal più chiaro al più scuro.
-  let { columns, rows, src, imgW, imgH, selectedId = $bindable(), showHex, oncopy } = $props();
+  let { columns, rows, src, imgW, imgH, selectedId = $bindable(), showHex, showAvg, oncopy } = $props();
 
   // anteprima ritagliata dell'area, via background-image
   function thumbStyle(a) {
@@ -32,6 +32,18 @@
           </button>
         {/each}
       </div>
+      {#if showAvg && col.avg}
+        <button
+          class="sw avg"
+          class:light={col.avg.L > 0.68}
+          style:background={col.avg.hex}
+          title="Colore medio area {i + 1}: {col.avg.hex.toUpperCase()} — clic per copiare"
+          onclick={() => oncopy(col.avg.hex)}
+        >
+          <small>Media</small>
+          {#if showHex}<span>{col.avg.hex.toUpperCase()}</span>{/if}
+        </button>
+      {/if}
     </div>
   {/each}
 </div>
@@ -110,6 +122,30 @@
     padding: 0 8px 4px;
     font: 500 11px/1 var(--mono);
     color: rgb(255 255 255 / 0.85);
+  }
+  /* riga del colore medio: staccata dalla palette, ma unita tra le colonne */
+  .sw.avg {
+    height: 52px;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .avg small {
+    font: 600 10px/1 var(--font);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.8;
+  }
+  .col:first-child .avg {
+    border-radius: 8px 0 0 8px;
+  }
+  .col:last-child .avg {
+    border-radius: 0 8px 8px 0;
+  }
+  .col:first-child:last-child .avg {
+    border-radius: 8px;
   }
   .sw.light {
     color: rgb(0 0 0 / 0.7);

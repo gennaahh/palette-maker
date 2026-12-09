@@ -1,7 +1,7 @@
 <script>
   import ImageStage from './lib/ImageStage.svelte';
   import PaletteGrid from './lib/PaletteGrid.svelte';
-  import { extractPalette } from './lib/color.js';
+  import { extractPalette, averageColor } from './lib/color.js';
 
   const MAX_SIDE = 1600; // l'immagine di lavoro viene ridotta per tenere l'analisi veloce
 
@@ -10,6 +10,7 @@
   let selectedId = $state(null);
   let rows = $state(6);
   let showHex = $state(true);
+  let showAvg = $state(true);
   let dragOver = $state(false);
   let toast = $state(null);
   let fileInput;
@@ -23,13 +24,13 @@
       .filter((a) => a.w >= 2 && a.h >= 2)
       .map((area) => {
         const key = `${area.x},${area.y},${area.w},${area.h},${rows}`;
-        let colors = cache.get(key);
-        if (!colors) {
-          colors = extractPalette(image.data, area, rows);
+        let entry = cache.get(key);
+        if (!entry) {
+          entry = { colors: extractPalette(image.data, area, rows), avg: averageColor(image.data, area) };
           if (cache.size > 500) cache.clear();
-          cache.set(key, colors);
+          cache.set(key, entry);
         }
-        return { area, colors };
+        return { area, ...entry };
       });
   });
 
@@ -171,6 +172,10 @@
           <input type="checkbox" bind:checked={showHex} />
           Mostra HEX
         </label>
+        <label class="check">
+          <input type="checkbox" bind:checked={showAvg} />
+          Colore medio
+        </label>
       </div>
       <div class="actions">
         {#if areas.length}
@@ -228,7 +233,7 @@
         </div>
         <div class="grid-wrap">
           {#if columns.length}
-            <PaletteGrid {columns} {rows} src={image.src} imgW={image.w} imgH={image.h} bind:selectedId {showHex} oncopy={copyHex} />
+            <PaletteGrid {columns} {rows} src={image.src} imgW={image.w} imgH={image.h} bind:selectedId {showHex} {showAvg} oncopy={copyHex} />
           {:else}
             <div class="placeholder">
               Seleziona una o più aree sull'immagine:<br />per ognuna comparirà qui una colonna di colori, dal più chiaro al più scuro.

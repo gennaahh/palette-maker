@@ -199,3 +199,38 @@ export function gradientOrder(colors) {
   if (path[0].L < path[n - 1].L) path.reverse();
   return path;
 }
+
+const fromLinear = (c) => {
+  const v = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+  return Math.round(Math.min(1, Math.max(0, v)) * 255);
+};
+
+export function oklabToRgb(L, a, b) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    fromLinear(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    fromLinear(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    fromLinear(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  ];
+}
+
+/**
+ * Colore medio dell'area, calcolato in OKLab (percettivamente uniforme):
+ * una media sui valori sRGB grezzi verrebbe più scura e spenta.
+ * È una media vera, quindi può non coincidere con nessun pixel dell'immagine.
+ */
+export function averageColor(imageData, rect) {
+  const s = samplePixels(imageData, rect);
+  if (!s) return null;
+  let L = 0, A = 0, B = 0;
+  for (let i = 0; i < s.n; i++) {
+    L += s.lab[i * 3];
+    A += s.lab[i * 3 + 1];
+    B += s.lab[i * 3 + 2];
+  }
+  L /= s.n; A /= s.n; B /= s.n;
+  const [r, g, b] = oklabToRgb(L, A, B);
+  return { r, g, b, hex: rgbToHex(r, g, b), L };
+}
