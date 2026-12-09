@@ -15,7 +15,10 @@
     [`${mod} + rotellina`, 'zoom sul punto del cursore'],
     ['Spazio + trascina', 'sposta la vista ingrandita'],
     ['Tasto centrale + trascina', 'sposta la vista ingrandita'],
-    [`${mod} + V`, 'incolla un\'immagine'],
+    [`${mod} + V`, 'incolla un\'immagine (in una nuova scheda)'],
+    ['Alt + 1…9', 'scheda N della sezione sotto il puntatore'],
+    ['Doppio clic su una scheda', 'rinominala'],
+    ['Clic centrale su una scheda', 'chiudila'],
   ];
 
   function onWindowDown(e) {

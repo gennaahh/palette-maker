@@ -152,7 +152,7 @@
               <span class="name">{name}</span>
             {/if}
             <span class="meta">
-              {#if current}<b>aperto</b>{' · '}{/if}{[(now, when(m.updatedAt)), m.counts && `${m.counts.picks} ${m.counts.picks === 1 ? 'colore' : 'colori'}`].filter(Boolean).join(' · ')}
+              {#if current}<b>aperto</b>{' · '}{/if}{[(now, when(m.updatedAt)), m.counts?.images > 1 && `${m.counts.images} immagini`, m.counts && `${m.counts.picks} ${m.counts.picks === 1 ? 'colore' : 'colori'}`].filter(Boolean).join(' · ')}
             </span>
             {#if m.hexes?.length}
               <span class="strip">

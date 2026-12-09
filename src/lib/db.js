@@ -2,7 +2,8 @@
 //
 // Database "palette-maker":
 //   projects  (keyPath "id")  { id, name, createdAt, updatedAt, thumb, hexes, counts, data }
-//   images    (chiave = id del progetto)  Blob dell'immagine compressa
+//   images    chiave "idProgetto/idScheda"  Blob dell'immagine compressa di una scheda immagine
+//             (le versioni precedenti usavano come chiave il solo id del progetto)
 
 const DB_NAME = 'palette-maker';
 const DB_VERSION = 1;
@@ -67,18 +68,34 @@ export const db = {
     return req.result ?? null;
   },
 
-  async getImage(id) {
+  async getImage(key) {
     let req;
-    await run(['images'], 'readonly', (s) => (req = s.get(id)));
+    await run(['images'], 'readonly', (s) => (req = s.get(key)));
     return req.result ?? null;
   },
 
-  /** Scrive record e immagine insieme. image: Blob = sostituisci, null = rimuovi, undefined = lascia. */
-  putProject(record, image) {
-    return run(['projects', 'images'], 'readwrite', (projects, images) => {
+  /** Somma delle dimensioni di tutte le immagini salvate. */
+  async imagesSize() {
+    let req;
+    await run(['images'], 'readonly', (s) => (req = s.getAll()));
+    return (req.result ?? []).reduce((n, b) => n + (b?.size ?? 0), 0);
+  },
+
+  /**
+   * Scrive record e immagini insieme. images: { idScheda: Blob (sostituisci) | null (rimuovi) };
+   * le schede non elencate restano invariate.
+   */
+  putProject(record, images = {}) {
+    return run(['projects', 'images'], 'readwrite', (projects, store) => {
       projects.put(record);
-      if (image instanceof Blob) images.put(image, record.id);
-      else if (image === null) images.delete(record.id);
+      const ids = Object.keys(images);
+      for (const tid of ids) {
+        const key = imageKey(record.id, tid);
+        if (images[tid] instanceof Blob) store.put(images[tid], key);
+        else store.delete(key);
+      }
+      // l'immagine nel vecchio formato è stata riscritta con la chiave nuova
+      if (ids.length) store.delete(record.id);
     });
   },
 
@@ -87,7 +104,10 @@ export const db = {
       for (const id of ids) {
         projects.delete(id);
         images.delete(id);
+        images.delete(IDBKeyRange.bound(id + '/', id + '/\uffff'));
       }
     });
   },
 };
+
+export const imageKey = (projectId, tabId) => `${projectId}/${tabId}`;

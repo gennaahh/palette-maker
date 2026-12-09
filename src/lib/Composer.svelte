@@ -6,6 +6,7 @@
   import { ADJUSTMENTS, defaultAdj } from './color.js';
   import Swatch from './Swatch.svelte';
   import { presets } from './presets.svelte.js';
+  import Tabs from './Tabs.svelte';
 
   let { oncopy } = $props();
 
@@ -38,10 +39,11 @@
   let dropAt = $state(null);
 </script>
 
-<section class="composer">
+<section class="composer" onpointerenter={() => (app.hoverPane = 'composer')}>
+  <Tabs kind="composition" label="Composizioni" addTitle="Nuova composizione" duplicate onadd={() => app.addComposition()} />
+  <div class="body">
   <div class="main">
     <div class="toolbar">
-      <span class="title">Composizione</span>
       <span class="muted">{n} {n === 1 ? 'colore' : 'colori'} × {app.adjRows.length + 1} {app.adjRows.length ? 'righe' : 'riga'}</span>
       <div class="spacer"></div>
       {#if n}
@@ -169,15 +171,23 @@
       </div>
     {/if}
   </aside>
+  </div>
 </section>
 
 <style>
   .composer {
     flex: 1;
     display: flex;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
     background: var(--panel);
+  }
+  .body {
+    flex: 1;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
   }
   .main {
     flex: 1;
@@ -192,9 +202,6 @@
     gap: 6px 10px;
     padding: 10px 16px 10px 20px;
     min-height: 50px;
-  }
-  .title {
-    font-weight: 600;
   }
   .toolbar > * {
     white-space: nowrap;

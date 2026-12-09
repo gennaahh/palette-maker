@@ -11,6 +11,7 @@
   import Sidebar from './lib/Sidebar.svelte';
   import InfoButton from './lib/InfoButton.svelte';
   import PresetsDialog from './lib/PresetsDialog.svelte';
+  import Tabs from './lib/Tabs.svelte';
   import { presets, jsonFormat, PRESET_FORMAT } from './lib/presets.svelte.js';
   import { onMount } from 'svelte';
 
@@ -50,10 +51,19 @@
     if (!showsImage) app.layout = 'full';
   }
 
+  // più immagini insieme: ognuna in una scheda
+  async function loadFiles(files) {
+    for (const f of files) if (f.type.startsWith('image/')) await loadBlob(f, f.name);
+  }
+
   function onFile(e) {
-    const f = e.currentTarget.files?.[0];
-    if (f) loadBlob(f, f.name);
+    loadFiles([...(e.currentTarget.files ?? [])]);
     e.currentTarget.value = '';
+  }
+
+  function addImageTab() {
+    app.addImageTab();
+    if (!showsImage) app.layout = 'full';
   }
 
   // file trascinati sulla pagina: un .json importa progetti, un'immagine va nel progetto aperto
@@ -70,8 +80,7 @@
       if (projectFiles.length && (await projects.importFiles(projectFiles))) projects.open = true;
       return;
     }
-    const img = files.find((f) => f.type.startsWith('image/'));
-    if (img) loadBlob(img, img.name);
+    loadFiles(files);
   }
 
   function onPaste(e) {
@@ -79,7 +88,25 @@
     if (item) loadBlob(item.getAsFile(), 'dagli appunti');
   }
 
+  // Alt+1…9: scheda N della sezione sotto il puntatore (Alt+9 = ultima)
+  const PANE_KIND = { image: 'image', palette: 'palette', composer: 'composition' };
+  function switchTab(e) {
+    const n = /^Digit([1-9])$/.exec(e.code)?.[1];
+    if (!n) return false;
+    let kind = PANE_KIND[app.hoverPane];
+    if (kind === 'image' && !showsImage) kind = app.layout === 'compose' ? 'composition' : 'palette';
+    if (kind === 'palette' && app.layout === 'compose') kind = 'composition';
+    const list = app.tabsOf(kind);
+    const t = n === '9' ? list[list.length - 1] : list[n - 1];
+    if (t) app.selectTab(kind, t.id);
+    return true;
+  }
+
   function onKey(e) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && app.hasWork && switchTab(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.target instanceof HTMLInputElement) return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && app.selectedAreaId != null && showsImage) {
       e.preventDefault();
@@ -141,7 +168,7 @@
 
 <svelte:window onkeydown={onKey} onpaste={onPaste} />
 
-<input bind:this={fileInput} type="file" accept="image/*" hidden onchange={onFile} />
+<input bind:this={fileInput} type="file" accept="image/*" multiple hidden onchange={onFile} />
 
 {#snippet dropZone()}
   <div class="drop">
@@ -156,38 +183,50 @@
 {/snippet}
 
 {#snippet imagePane()}
-  {#if !app.image}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <section
-      class="canvas-pane empty-pane"
-      class:over={dragOver}
-      ondragover={(e) => { e.preventDefault(); dragOver = true; }}
-      ondragleave={() => (dragOver = false)}
-      ondrop={onDrop}
-    >
-      {@render dropZone()}
-    </section>
-  {:else}
-  <section class="canvas-pane">
-    <ImageStage
-      src={app.image.src}
-      imgW={app.image.w}
-      imgH={app.image.h}
-      bind:areas={app.areas}
-      bind:selectedId={app.selectedAreaId}
-      onremove={(id) => app.removeArea(id)}
-      newId={app.newId}
-      bind:zoom={app.zoom}
-    />
-    <InfoButton />
+  <section class="canvas-pane" onpointerenter={() => (app.hoverPane = 'image')}>
+    <Tabs kind="image" label="Immagini" addTitle="Nuova scheda immagine" thumbs onadd={addImageTab} />
+    {#if !app.image}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="stage-area empty-pane"
+        class:over={dragOver}
+        ondragover={(e) => { e.preventDefault(); dragOver = true; }}
+        ondragleave={() => (dragOver = false)}
+        ondrop={onDrop}
+      >
+        {@render dropZone()}
+      </div>
+    {:else}
+      <div class="stage-area">
+        {#key app.activeImageId}
+          <ImageStage
+            src={app.image.src}
+            imgW={app.image.w}
+            imgH={app.image.h}
+            bind:areas={app.areas}
+            bind:selectedId={app.selectedAreaId}
+            onremove={(id) => app.removeArea(id)}
+            newId={app.newId}
+            bind:zoom={app.zoom}
+          />
+        {/key}
+        <InfoButton />
+      </div>
+    {/if}
   </section>
-  {/if}
 {/snippet}
 
 {#snippet palettePane()}
-  <section class="palette-pane">
+  <section class="palette-pane" onpointerenter={() => (app.hoverPane = 'palette')}>
+    <Tabs
+      kind="palette"
+      label="Palette"
+      addTitle="Nuova palette sull'immagine attiva"
+      thumbs={app.images.length > 1}
+      duplicate
+      onadd={() => app.addPalette()}
+    />
     <div class="pane-bar">
-      <span class="pane-title">Palette</span>
       <span class="muted">{app.columns.length} {app.columns.length === 1 ? 'area' : 'aree'}</span>
       <div class="spacer"></div>
       <label class="slider">
@@ -206,7 +245,7 @@
       {:else}
         <div class="placeholder">
           {#if !app.image}
-            Carica un'immagine e seleziona delle aree per estrarne i colori.<br />Selezioni e righe della composizione salvate restano disponibili.
+            Questa palette appartiene a <b>{app.imageTab?.name}</b>, che non ha ancora un'immagine.<br />Caricane una e seleziona delle aree per estrarne i colori.
           {:else if showsImage}
             Seleziona una o più aree sull'immagine:<br />per ognuna comparirà qui una colonna di colori, ordinati a gradiente.
           {:else}
@@ -281,7 +320,9 @@
         {#if app.areas.length && showsImage}
           <button class="ghost" onclick={() => { app.areas = []; app.selectedAreaId = null; }}>Cancella aree</button>
         {/if}
-        <button onclick={() => fileInput.click()}>{app.image ? 'Cambia immagine' : 'Carica immagine'}</button>
+        <button onclick={() => fileInput.click()} title={app.image ? 'Le immagini caricate si aprono in nuove schede' : 'Carica nella scheda immagine attiva'}>
+          {app.image ? 'Aggiungi immagine' : 'Carica immagine'}
+        </button>
       </div>
     {/if}
 
@@ -518,6 +559,12 @@
   .canvas-pane {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .stage-area {
+    flex: 1;
+    min-height: 0;
     position: relative;
     background: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 24px 24px;
   }
@@ -597,9 +644,6 @@
   .lay-icon.colors i:nth-child(3) { display: none; }
   .lay-icon.compose i:nth-child(1) { grid-column: 1 / 3; grid-row: 1 / 3; }
   .lay-icon.compose i:nth-child(n + 2) { display: none; }
-  .pane-title {
-    font-weight: 600;
-  }
   .muted {
     color: var(--muted);
     font-weight: 400;

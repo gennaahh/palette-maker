@@ -3,9 +3,9 @@
 // I progetti (dati + immagine come Blob) stanno in IndexedDB (vedi db.js).
 // In localStorage resta solo l'id dell'ultimo progetto aperto.
 import { untrack } from 'svelte';
-import { app, DEFAULT_NAME, newProjectId } from './state.svelte.js';
+import { app, DEFAULT_NAME, newProjectId, maxId, emptyProject } from './state.svelte.js';
 import { defaultAdj } from './color.js';
-import { db } from './db.js';
+import { db, imageKey } from './db.js';
 import { imageFromBlob, imageFromStored, thumbFromStored, blobToDataUrl, dataUrlToBlob } from './imageio.js';
 import { toast } from './toast.svelte.js';
 import { presets, PRESET_FORMAT } from './presets.svelte.js';
@@ -14,7 +14,7 @@ const P = 'palette-maker:';
 const CURRENT_KEY = P + 'current';
 
 export const FORMAT = 'palette-maker';
-const VERSION = 1;
+const VERSION = 2;
 const SAVE_DELAY = 400;
 
 // ---------------------------------------------------------------------------
@@ -24,12 +24,16 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const isImageDataUrl = (v) => typeof v === 'string' && /^data:image\/(png|jpeg|webp|gif|avif);base64,/i.test(v);
 
-export function sanitizeProject(d) {
-  if (!d || typeof d !== 'object') return null;
-  const areas = (Array.isArray(d.areas) ? d.areas : [])
+const str = (v, fallback, max = 80) => (typeof v === 'string' && v.trim() ? v.trim() : fallback).slice(0, max);
+
+function sanitizeAreas(list) {
+  return (Array.isArray(list) ? list : [])
     .filter((a) => a && isNum(a.id) && isNum(a.x) && isNum(a.y) && isNum(a.w) && isNum(a.h))
     .map((a) => ({ id: a.id, x: a.x, y: a.y, w: a.w, h: a.h, color: isHex(a.color) ? a.color : '#ff5d73' }));
-  const picks = (Array.isArray(d.picks) ? d.picks : [])
+}
+
+function sanitizePicks(list) {
+  return (Array.isArray(list) ? list : [])
     .filter((p) => p && isNum(p.id) && isHex(p.hex) && isNum(p.L) && isNum(p.a) && isNum(p.bb))
     .map((p) => ({
       id: p.id,
@@ -40,30 +44,121 @@ export function sanitizeProject(d) {
       bb: p.bb,
       areaColor: isHex(p.areaColor) ? p.areaColor : '#888888',
     }));
-  const adjRows = (Array.isArray(d.adjRows) ? d.adjRows : [])
+}
+
+function sanitizeAdjRows(list) {
+  return (Array.isArray(list) ? list : [])
     .filter((r) => r && isNum(r.id) && r.adj && typeof r.adj === 'object')
     .map((r) => {
       const adj = defaultAdj();
       for (const k in adj) if (isNum(r.adj[k])) adj[k] = r.adj[k];
-      return { id: r.id, name: String(r.name ?? 'Variante').slice(0, 80), adj };
+      return { id: r.id, name: str(r.name, 'Variante'), adj };
     });
-  return {
+}
+
+const sanitizeRowsCount = (v) => (isNum(v) ? Math.min(16, Math.max(1, Math.round(v))) : 6);
+const imageMeta = (v) => (v && typeof v === 'object' ? { name: String(v.name ?? 'immagine').slice(0, 200) } : null);
+const uniqueById = (list) => {
+  const seen = new Set();
+  return list.filter((x) => !seen.has(x.id) && seen.add(x.id));
+};
+
+/**
+ * Valida un progetto e lo porta al formato con le schede (v2).
+ * Un progetto v1 (una sola immagine, aree e composizione) diventa una scheda per tipo:
+ * in quel caso `legacyImage` è l'id della scheda immagine che riceve l'immagine vecchia.
+ */
+export function sanitizeProject(d) {
+  if (!d || typeof d !== 'object') return null;
+  const base = {
     id: typeof d.id === 'string' && d.id ? d.id : newProjectId(),
-    name: (typeof d.name === 'string' && d.name.trim() ? d.name : DEFAULT_NAME).slice(0, 120),
+    name: str(d.name, DEFAULT_NAME, 120),
     createdAt: isNum(d.createdAt) ? d.createdAt : Date.now(),
     updatedAt: isNum(d.updatedAt) ? d.updatedAt : Date.now(),
-    image: d.image && typeof d.image === 'object' ? { name: String(d.image.name ?? 'immagine') } : null,
-    areas,
-    rows: isNum(d.rows) ? Math.min(16, Math.max(1, Math.round(d.rows))) : 6,
-    showAvg: typeof d.showAvg === 'boolean' ? d.showAvg : true,
-    picks,
-    adjRows,
-    selectedRowId: adjRows.some((r) => r.id === d.selectedRowId) ? d.selectedRowId : null,
   };
+
+  if (!Array.isArray(d.images)) {
+    // formato v1
+    const areas = sanitizeAreas(d.areas);
+    const picks = sanitizePicks(d.picks);
+    const adjRows = sanitizeAdjRows(d.adjRows);
+    const image = imageMeta(d.image);
+    let next = Math.max(0, ...areas.map((a) => a.id), ...picks.map((p) => p.id), ...adjRows.map((r) => r.id)) + 1;
+    const imgId = next++, palId = next++, compId = next++;
+    return {
+      ...base,
+      images: [{ id: imgId, name: image ? str(image.name.replace(/\.[^.]+$/, ''), 'Immagine 1') : 'Immagine 1', palette: palId, image }],
+      palettes: [{ id: palId, name: 'Palette 1', imageId: imgId, areas, rows: sanitizeRowsCount(d.rows), showAvg: d.showAvg !== false }],
+      compositions: [
+        {
+          id: compId,
+          name: 'Composizione 1',
+          picks,
+          adjRows,
+          selectedRowId: adjRows.some((r) => r.id === d.selectedRowId) ? d.selectedRowId : null,
+        },
+      ],
+      active: { image: imgId, palette: palId, composition: compId },
+      legacyImage: imgId,
+    };
+  }
+
+  // formato v2
+  const images = uniqueById(
+    d.images
+      .filter((t) => t && isNum(t.id))
+      .map((t) => ({ id: t.id, name: str(t.name, 'Immagine'), palette: isNum(t.palette) ? t.palette : null, image: imageMeta(t.image) }))
+  );
+  const imageIds = new Set(images.map((t) => t.id));
+  const palettes = uniqueById(
+    (Array.isArray(d.palettes) ? d.palettes : [])
+      .filter((p) => p && isNum(p.id) && imageIds.has(p.imageId))
+      .map((p) => ({
+        id: p.id,
+        name: str(p.name, 'Palette'),
+        imageId: p.imageId,
+        areas: sanitizeAreas(p.areas),
+        rows: sanitizeRowsCount(p.rows),
+        showAvg: p.showAvg !== false,
+      }))
+  );
+  const compositions = uniqueById(
+    (Array.isArray(d.compositions) ? d.compositions : [])
+      .filter((c) => c && isNum(c.id))
+      .map((c) => {
+        const adjRows = sanitizeAdjRows(c.adjRows);
+        return {
+          id: c.id,
+          name: str(c.name, 'Composizione'),
+          picks: sanitizePicks(c.picks),
+          adjRows,
+          selectedRowId: adjRows.some((r) => r.id === c.selectedRowId) ? c.selectedRowId : null,
+        };
+      })
+  );
+  const out = { ...base, images, palettes, compositions };
+  // completa ciò che manca: almeno una scheda per tipo, una palette per immagine
+  const empty = emptyProject();
+  let next = maxId(out) + 1;
+  if (!images.length) images.push({ ...empty.images[0], id: next++ });
+  for (const t of images) {
+    if (!palettes.some((p) => p.imageId === t.id)) palettes.push({ ...empty.palettes[0], id: next++, name: `Palette ${palettes.length + 1}`, imageId: t.id });
+  }
+  if (!compositions.length) compositions.push({ ...empty.compositions[0], id: next++ });
+  const a = d.active && typeof d.active === 'object' ? d.active : {};
+  const img = images.find((t) => t.id === a.image) ?? images[0];
+  const pal = palettes.find((p) => p.id === a.palette && p.imageId === img.id) ?? palettes.find((p) => p.imageId === img.id);
+  out.active = {
+    image: img.id,
+    palette: pal.id,
+    composition: (compositions.find((c) => c.id === a.composition) ?? compositions[0]).id,
+  };
+  return out;
 }
 
 // metadati mostrati nella barra laterale
 const metaOf = (r) => ({ id: r.id, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt, thumb: r.thumb, hexes: r.hexes, counts: r.counts });
+const allPicks = (data) => data.compositions.flatMap((c) => c.picks);
 const sortByDate = (list) => [...list].sort((a, b) => b.updatedAt - a.updatedAt);
 const isQuota = (e) => e && (e.name === 'QuotaExceededError' || e.inner?.name === 'QuotaExceededError');
 
@@ -156,34 +251,46 @@ class Projects {
     // un progetto vuoto non si salva, a meno che non esista già (è stato svuotato)
     if (!app.hasWork && !this.list.some((m) => m.id === app.projectId)) return true;
     const s = this.#serialize();
-    const imageDirty = app.imageDirty;
-    if (s === this.#lastSaved && !imageDirty) return true;
+    const dirty = [...app.dirtyImages];
+    if (s === this.#lastSaved && !dirty.length) return true;
     const data = { ...JSON.parse(s), updatedAt: Date.now() };
-    const image = imageDirty ? (app.image?.blob ?? null) : undefined;
-    const ok = await this.#write(data, image, app.image?.thumb ?? null);
+    const images = {};
+    for (const id of dirty) images[id] = app.imgs[id]?.blob ?? null;
+    const first = app.images.map((t) => app.imgs[t.id]).find(Boolean);
+    const ok = await this.#write(data, images, first?.thumb ?? null);
     if (ok) {
-      if (imageDirty) app.imageDirty = false;
+      for (const id of dirty) app.dirtyImages.delete(id);
       this.#lastSaved = s;
       lsSet(CURRENT_KEY, data.id);
     }
     return ok;
   }
 
-  /** Scrive un progetto. image: Blob = nuova immagine, null = nessuna immagine, undefined = invariata. */
-  async #write(data, image, thumb) {
-    const prev = this.list.find((m) => m.id === data.id);
+  /**
+   * Scrive un progetto (formato v2). images: { idScheda: Blob | null } per le immagini
+   * cambiate; thumb: miniatura mostrata nell'elenco (la prima immagine del progetto).
+   */
+  async #write(data, images, thumb) {
+    delete data.legacyImage;
+    const picks = allPicks(data);
     const record = {
       id: data.id,
       name: data.name,
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
-      thumb: image === undefined ? (prev?.thumb ?? thumb) : image ? thumb : null,
-      hexes: data.picks.slice(0, 12).map((p) => p.hex),
-      counts: { areas: data.areas.length, picks: data.picks.length, rows: data.adjRows.length },
+      thumb,
+      hexes: picks.slice(0, 12).map((p) => p.hex),
+      counts: {
+        images: data.images.filter((t) => t.image).length,
+        palettes: data.palettes.length,
+        compositions: data.compositions.length,
+        areas: data.palettes.reduce((n, p) => n + p.areas.length, 0),
+        picks: picks.length,
+      },
       data,
     };
     try {
-      await db.putProject(record, image);
+      await db.putProject(record, images);
     } catch (e) {
       if (isQuota(e)) {
         if (!this.storageFull) toast.show('Spazio del browser esaurito: esporta ed elimina qualche progetto', 5000);
@@ -221,25 +328,36 @@ class Projects {
     // ripiego: somma delle dimensioni note
     this.quota = null;
     try {
-      let bytes = 0;
-      for (const r of await db.allProjects()) {
-        bytes += JSON.stringify(r).length;
-        bytes += (await db.getImage(r.id))?.size ?? 0;
-      }
+      let bytes = await db.imagesSize();
+      for (const r of await db.allProjects()) bytes += JSON.stringify(r).length;
       this.usage = bytes;
     } catch {
       /* ignora */
     }
   }
 
-  /** Legge un progetto completo dallo storage: { data, blob, thumb }. */
+  /**
+   * Legge un progetto completo dallo storage: { data, blobs: { idScheda: Blob }, thumb, dirty }.
+   * dirty: schede la cui immagine è ancora salvata nel vecchio formato e va riscritta.
+   */
   async #readProject(id) {
     const record = await db.getProject(id);
     const data = sanitizeProject(record?.data);
     if (!data) return null;
     data.id = id;
-    const blob = await db.getImage(id);
-    return { data, blob: blob instanceof Blob ? blob : null, thumb: record.thumb ?? null };
+    const blobs = {}, dirty = [];
+    for (const t of data.images) {
+      if (!t.image) continue;
+      let blob = await db.getImage(imageKey(id, t.id));
+      if (!(blob instanceof Blob) && t.id === data.legacyImage) {
+        blob = await db.getImage(id);
+        if (blob instanceof Blob) dirty.push(t.id);
+      }
+      if (blob instanceof Blob) blobs[t.id] = blob;
+      else t.image = null;
+    }
+    delete data.legacyImage;
+    return { data, blobs, thumb: record.thumb ?? null, dirty };
   }
 
   /** Salva prima di lasciare il progetto; se non si può salvare chiede conferma. */
@@ -262,15 +380,21 @@ class Projects {
     }
     this.loading = true;
     try {
-      let image = null;
-      if (p.blob) {
+      const imgs = {};
+      let bad = 0, first = true;
+      for (const t of p.data.images) {
+        const blob = p.blobs[t.id];
+        if (!blob) continue;
         try {
-          image = await imageFromStored(p.blob, p.data.image?.name, p.thumb);
+          // la miniatura salvata è quella della prima immagine
+          imgs[t.id] = await imageFromStored(blob, t.image?.name, first ? p.thumb : null);
+          first = false;
         } catch {
-          toast.show("L'immagine del progetto non è leggibile");
+          bad++;
         }
       }
-      app.loadProject(p.data, image);
+      if (bad) toast.show(bad === 1 ? "Un'immagine del progetto non è leggibile" : `${bad} immagini del progetto non sono leggibili`);
+      app.loadProject(p.data, imgs, p.dirty);
       this.#lastSaved = this.#serialize();
       lsSet(CURRENT_KEY, id);
     } finally {
@@ -333,8 +457,12 @@ class Projects {
     for (const id of ids) {
       const p = await this.#readProject(id).catch(() => null);
       if (!p) continue;
-      const dataUrl = p.blob ? await blobToDataUrl(p.blob) : null;
-      projects.push({ ...p.data, image: dataUrl ? { name: p.data.image?.name ?? 'immagine', dataUrl } : null });
+      const images = [];
+      for (const t of p.data.images) {
+        const blob = p.blobs[t.id];
+        images.push({ ...t, image: blob ? { name: t.image?.name ?? 'immagine', dataUrl: await blobToDataUrl(blob) } : null });
+      }
+      projects.push({ ...p.data, images });
     }
     if (!projects.length) return;
     const file = { format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), projects };
@@ -369,8 +497,8 @@ class Projects {
     }
     await this.flush();
     let imported = 0, failed = 0, full = false, delegated = false;
-    const add = async (data, blob, thumb) => {
-      const ok = await this.#enqueue(() => this.#write({ ...data, id: newProjectId(), updatedAt: Date.now() + imported }, blob, thumb));
+    const add = async (data, blobs, thumb) => {
+      const ok = await this.#enqueue(() => this.#write({ ...data, id: newProjectId(), updatedAt: Date.now() + imported }, blobs, thumb));
       if (ok) imported++;
       else {
         failed++;
@@ -387,7 +515,7 @@ class Projects {
           const img = await imageFromBlob(file, file.name);
           URL.revokeObjectURL(img.src);
           const data = sanitizeProject({ name: file.name.replace(/\.[^.]+$/, ''), image: { name: file.name } });
-          await add(data, img.blob, img.thumb);
+          await add(data, { [data.images[0].id]: img.blob }, img.thumb);
         } else if (/\.json$/i.test(file.name) || file.type === 'application/json') {
           const json = JSON.parse(await file.text());
           if (json?.format === PRESET_FORMAT) {
@@ -407,17 +535,30 @@ class Projects {
               failed++;
               continue;
             }
-            let blob = null, thumb = null;
-            if (isImageDataUrl(raw.image?.dataUrl)) {
-              try {
-                blob = await dataUrlToBlob(raw.image.dataUrl);
-                thumb = await thumbFromStored(blob);
-              } catch {
-                failed++;
+            // immagini incorporate: una per scheda (v2) o una sola per progetto (v1)
+            const urls = Array.isArray(raw.images)
+              ? new Map(raw.images.map((t) => [t?.id, t?.image?.dataUrl]))
+              : new Map([[data.legacyImage, raw.image?.dataUrl]]);
+            const blobs = {};
+            let thumb = null, broken = false;
+            for (const t of data.images) {
+              const url = urls.get(t.id);
+              if (!isImageDataUrl(url)) {
+                t.image = null;
                 continue;
               }
-            } else data.image = null;
-            await add(data, blob, thumb);
+              try {
+                blobs[t.id] = await dataUrlToBlob(url);
+                thumb ??= await thumbFromStored(blobs[t.id]);
+              } catch {
+                broken = true;
+              }
+            }
+            if (broken) {
+              failed++;
+              continue;
+            }
+            await add(data, blobs, thumb);
             if (full) break;
           }
         } else {
@@ -471,9 +612,9 @@ class Projects {
       const dataUrl = lsGet(P + 'image:' + id);
       let blob = null;
       if (isImageDataUrl(dataUrl)) blob = await dataUrlToBlob(dataUrl).catch(() => null);
-      if (!blob) data.image = null;
+      if (!blob) data.images[0].image = null;
       const thumb = blob ? (thumbs.get(id) ?? (await thumbFromStored(blob).catch(() => null))) : null;
-      if (await this.#write(data, blob, thumb)) {
+      if (await this.#write(data, blob ? { [data.images[0].id]: blob } : {}, thumb)) {
         lsSet(key, null);
         lsSet(P + 'image:' + id, null);
       } else failed = true;
@@ -482,8 +623,9 @@ class Projects {
     const legacy = readJson(P + 'work');
     if (legacy) {
       const data = sanitizeProject({ ...legacy, name: 'Composizione salvata' });
-      if (data && (data.picks.length || data.adjRows.length)) {
-        if (await this.#write(data, null, null)) {
+      const c = data?.compositions[0];
+      if (c && (c.picks.length || c.adjRows.length)) {
+        if (await this.#write(data, {}, null)) {
           lsSet(P + 'work', null);
           if (!lsGet(CURRENT_KEY)) lsSet(CURRENT_KEY, data.id);
         } else failed = true;
