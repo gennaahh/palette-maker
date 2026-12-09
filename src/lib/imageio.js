@@ -1,8 +1,8 @@
 // Preparazione delle immagini: ridimensionamento, compressione per lo storage, miniature.
 //
 // L'immagine viene salvata compressa (WebP, o JPEG dove WebP non è disponibile) alla
-// risoluzione di lavoro. Anche al primo caricamento l'analisi dei colori usa la versione
-// compressa, così le palette restano identiche quando il progetto viene riaperto.
+// risoluzione di lavoro, come Blob in IndexedDB. Anche al primo caricamento l'analisi dei
+// colori usa la versione compressa, così le palette restano identiche riaprendo il progetto.
 
 const MAX_SIDE = 1600;
 const QUALITY = 0.92;
@@ -15,9 +15,12 @@ function canvas(w, h) {
   return c;
 }
 
-function encode(c) {
-  const webp = c.toDataURL('image/webp', QUALITY);
-  return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/jpeg', QUALITY);
+const toBlob = (c, type, q) => new Promise((resolve) => c.toBlob(resolve, type, q));
+
+async function encode(c) {
+  const webp = await toBlob(c, 'image/webp', QUALITY);
+  if (webp && webp.type === 'image/webp') return webp;
+  return toBlob(c, 'image/jpeg', QUALITY);
 }
 
 async function decode(src) {
@@ -35,9 +38,8 @@ function thumbnail(img) {
   return c.toDataURL('image/jpeg', 0.7);
 }
 
-/** Da data URL salvato a oggetto immagine dell'app. */
-export async function imageFromDataUrl(dataUrl, name = 'immagine', thumb = null) {
-  const blob = await (await fetch(dataUrl)).blob();
+/** Da Blob salvato (già compresso) a oggetto immagine dell'app. */
+export async function imageFromStored(blob, name = 'immagine', thumb = null) {
   const src = URL.createObjectURL(blob);
   let img;
   try {
@@ -49,12 +51,12 @@ export async function imageFromDataUrl(dataUrl, name = 'immagine', thumb = null)
   const w = img.naturalWidth, h = img.naturalHeight;
   const ctx = canvas(w, h).getContext('2d', { willReadFrequently: true });
   ctx.drawImage(img, 0, 0);
-  return { src, w, h, data: ctx.getImageData(0, 0, w, h), name, dataUrl, thumb: thumb ?? thumbnail(img) };
+  return { src, w, h, data: ctx.getImageData(0, 0, w, h), name, blob, thumb: thumb ?? thumbnail(img) };
 }
 
 /** Da file o blob caricato dall'utente a oggetto immagine dell'app (già pronto da salvare). */
-export async function imageFromBlob(blob, name = 'immagine') {
-  const url = URL.createObjectURL(blob);
+export async function imageFromBlob(file, name = 'immagine') {
+  const url = URL.createObjectURL(file);
   let img;
   try {
     img = await decode(url);
@@ -64,5 +66,28 @@ export async function imageFromBlob(blob, name = 'immagine') {
   const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
   const c = canvas(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return imageFromDataUrl(encode(c), name);
+  return imageFromStored(await encode(c), name);
+}
+
+/** Solo la miniatura di un Blob salvato (per le importazioni). */
+export async function thumbFromStored(blob) {
+  const src = URL.createObjectURL(blob);
+  try {
+    return thumbnail(await decode(src));
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}
+
+export function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+export async function dataUrlToBlob(dataUrl) {
+  return (await fetch(dataUrl)).blob();
 }

@@ -2,7 +2,7 @@
   // Barra laterale con la lista dei progetti: apertura, rinomina, eliminazione,
   // esportazione/importazione multipla (selezione o trascinamento file).
   import { app } from './state.svelte.js';
-  import { projects, QUOTA_BYTES } from './projects.svelte.js';
+  import { projects } from './projects.svelte.js';
 
   let fileInput;
   let dragOver = $state(false);
@@ -11,7 +11,8 @@
 
   const sel = $derived(projects.selected);
   const allSelected = $derived(projects.list.length > 0 && sel.length === projects.list.length);
-  const usagePct = $derived(Math.min(100, (projects.usage / QUOTA_BYTES) * 100));
+  // con quote enormi (GB) la barra resta comunque visibile
+  const usagePct = $derived(projects.quota ? Math.min(100, Math.max(1, (projects.usage / projects.quota) * 100)) : 0);
 
   const rtf = new Intl.RelativeTimeFormat('it', { numeric: 'auto' });
   const dtf = new Intl.DateTimeFormat('it', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -30,7 +31,11 @@
     return () => clearInterval(t);
   });
 
-  const mb = (b) => (b / 1024 / 1024).toLocaleString('it', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  function size(b) {
+    const units = [['GB', 1024 ** 3], ['MB', 1024 ** 2], ['KB', 1024]];
+    for (const [u, f] of units) if (b >= f) return `${(b / f).toLocaleString('it', { maximumFractionDigits: 1 })} ${u}`;
+    return `${b} byte`;
+  }
 
   function toggle(id) {
     projects.selected = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
@@ -174,10 +179,14 @@
 
   <div class="foot">
     <div class="drophint">Trascina qui file <b>.json</b> esportati o immagini per importarli</div>
-    <div class="usage" class:full={projects.storageFull || usagePct > 90} title="Spazio occupato nel localStorage del browser">
-      <div class="bar"><i style:width="{usagePct}%"></i></div>
-      <span>{mb(projects.usage)} MB usati di circa {mb(QUOTA_BYTES)} MB</span>
-    </div>
+    {#if !projects.available}
+      <div class="warn">Il browser non consente di salvare dati: i progetti non verranno conservati. Usa l'esportazione per tenerli.</div>
+    {:else}
+      <div class="usage" class:full={projects.storageFull || usagePct > 90} title="Spazio occupato da Palette Maker nel browser (stima del browser)">
+        {#if projects.quota}<div class="bar"><i style:width="{usagePct}%"></i></div>{/if}
+        <span>{size(projects.usage)} usati{#if projects.quota}{' '}su {size(projects.quota)} disponibili{/if}</span>
+      </div>
+    {/if}
     {#if projects.storageFull}
       <div class="warn">Spazio esaurito: le ultime modifiche non sono salvate. Esporta ed elimina qualche progetto.</div>
     {/if}

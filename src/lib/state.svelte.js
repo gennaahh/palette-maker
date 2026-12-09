@@ -40,7 +40,7 @@ class AppState {
   imageDirty = false;
 
   // immagine e aree
-  image = $state.raw(null); // { src, w, h, data: ImageData, name, dataUrl, thumb }
+  image = $state.raw(null); // { src, w, h, data: ImageData, name, blob, thumb }
   areas = $state([]);
   selectedAreaId = $state(null);
   rows = $state(6);
