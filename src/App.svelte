@@ -16,7 +16,6 @@
   let fileInput;
 
   const showsImage = $derived(app.layout === 'full' || app.layout === 'select');
-  const resizable = $derived(app.layout !== 'compose');
 
   // layout e dimensioni delle sezioni restano salvati nel browser
   $effect(() => {
@@ -250,9 +249,6 @@
           </button>
         {/each}
       </div>
-      {#if resizable}
-        <button class="ghost small" onclick={() => app.resetSizes()} title="Riporta le sezioni alle proporzioni di default">Ripristina dimensioni</button>
-      {/if}
 
       <div class="actions">
         <label class="check">

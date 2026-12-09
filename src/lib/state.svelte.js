@@ -184,10 +184,6 @@ class AppState {
     }
   }
 
-  resetSizes() {
-    this.sizes[this.layout] && (this.sizes[this.layout] = structuredClone(DEFAULT_SIZES[this.layout]));
-  }
-
   resetSize(layout, key) {
     this.sizes[layout][key] = DEFAULT_SIZES[layout][key];
   }
