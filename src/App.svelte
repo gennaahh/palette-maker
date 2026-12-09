@@ -1,37 +1,24 @@
 <script>
   import ImageStage from './lib/ImageStage.svelte';
   import PaletteGrid from './lib/PaletteGrid.svelte';
-  import { extractPalette, averageColor } from './lib/color.js';
+  import Composer from './lib/Composer.svelte';
+  import Split from './lib/Split.svelte';
+  import { app, LAYOUTS } from './lib/state.svelte.js';
 
   const MAX_SIDE = 1600; // l'immagine di lavoro viene ridotta per tenere l'analisi veloce
 
-  let image = $state(null); // { src, w, h, data: ImageData, name }
-  let areas = $state([]);
-  let selectedId = $state(null);
-  let rows = $state(6);
-  let showHex = $state(true);
-  let showAvg = $state(true);
   let dragOver = $state(false);
   let toast = $state(null);
   let fileInput;
 
-  // cache per area+righe: durante il trascinamento si ricalcola solo l'area che cambia
-  let cache = new Map();
+  const showsImage = $derived(app.layout === 'full' || app.layout === 'select');
+  const resizable = $derived(app.layout !== 'compose');
 
-  const columns = $derived.by(() => {
-    if (!image) return [];
-    return areas
-      .filter((a) => a.w >= 2 && a.h >= 2)
-      .map((area) => {
-        const key = `${area.x},${area.y},${area.w},${area.h},${rows}`;
-        let entry = cache.get(key);
-        if (!entry) {
-          entry = { colors: extractPalette(image.data, area, rows), avg: averageColor(image.data, area) };
-          if (cache.size > 500) cache.clear();
-          cache.set(key, entry);
-        }
-        return { area, ...entry };
-      });
+  // layout e dimensioni delle sezioni restano salvati nel browser
+  $effect(() => {
+    JSON.stringify(app.sizes);
+    app.layout;
+    app.saveUi();
   });
 
   async function loadBlob(blob, name = 'immagine') {
@@ -54,11 +41,9 @@
     canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(img, 0, 0, w, h);
-    if (image) URL.revokeObjectURL(image.src);
-    image = { src: url, w, h, data: ctx.getImageData(0, 0, w, h), name };
-    areas = [];
-    selectedId = null;
-    cache = new Map();
+    app.setImage({ src: url, w, h, data: ctx.getImageData(0, 0, w, h), name });
+    // con una nuova immagine serve vederla per selezionare le aree
+    if (!showsImage) app.layout = 'full';
   }
 
   function onFile(e) {
@@ -81,17 +66,12 @@
 
   function onKey(e) {
     if (e.target instanceof HTMLInputElement) return;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId != null) {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && app.selectedAreaId != null && showsImage) {
       e.preventDefault();
-      removeArea(selectedId);
+      app.removeArea(app.selectedAreaId);
     } else if (e.key === 'Escape') {
-      selectedId = null;
+      app.selectedAreaId = null;
     }
-  }
-
-  function removeArea(id) {
-    areas = areas.filter((a) => a.id !== id);
-    if (selectedId === id) selectedId = null;
   }
 
   // immagine di esempio generata al volo, per provare senza caricare nulla
@@ -133,12 +113,12 @@
     c.toBlob((b) => loadBlob(b, 'esempio'), 'image/png');
   }
 
-  async function copyHex(hex) {
+  async function copyText(text, message) {
     try {
-      await navigator.clipboard.writeText(hex.toUpperCase());
-      showToast(`Copiato ${hex.toUpperCase()}`);
+      await navigator.clipboard.writeText(text.toUpperCase());
+      showToast(message ?? `Copiato ${text.toUpperCase()}`);
     } catch {
-      showToast(hex.toUpperCase());
+      showToast(text.toUpperCase());
     }
   }
 
@@ -154,6 +134,63 @@
 
 <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={onFile} />
 
+{#snippet imagePane()}
+  <section class="canvas-pane">
+    <ImageStage
+      src={app.image.src}
+      imgW={app.image.w}
+      imgH={app.image.h}
+      bind:areas={app.areas}
+      bind:selectedId={app.selectedAreaId}
+      onremove={(id) => app.removeArea(id)}
+      newId={app.newId}
+    />
+    <div class="hint">
+      Trascina sull'immagine per selezionare un'area · trascina un'area per spostarla · angoli per ridimensionare · <kbd>Canc</kbd> per eliminare
+    </div>
+  </section>
+{/snippet}
+
+{#snippet palettePane()}
+  <section class="palette-pane">
+    <div class="pane-bar">
+      <span class="pane-title">Palette</span>
+      <span class="muted">{app.columns.length} {app.columns.length === 1 ? 'area' : 'aree'}</span>
+      <div class="spacer"></div>
+      <label class="slider">
+        <span>Colori per area</span>
+        <input type="range" min="1" max="16" bind:value={app.rows} />
+        <output>{app.rows}</output>
+      </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={app.showAvg} />
+        Media
+      </label>
+    </div>
+    <div class="grid-wrap">
+      {#if app.columns.length}
+        <PaletteGrid oncopy={copyText} />
+      {:else}
+        <div class="placeholder">
+          {#if showsImage}
+            Seleziona una o più aree sull'immagine:<br />per ognuna comparirà qui una colonna di colori, ordinati a gradiente.
+          {:else}
+            Nessuna area selezionata.<br />Passa al layout <button class="link" onclick={() => (app.layout = 'full')}>Completo</button> per selezionarle sull'immagine.
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </section>
+{/snippet}
+
+{#snippet composerPane()}
+  <Composer oncopy={copyText} />
+{/snippet}
+
+{#snippet paletteAndComposer()}
+  <Split dir="col" bind:ratio={app.sizes.full.side} onreset={() => app.resetSize('full', 'side')} first={palettePane} second={composerPane} />
+{/snippet}
+
 <div class="app">
   <header>
     <div class="brand">
@@ -161,32 +198,39 @@
       Palette Maker
     </div>
 
-    {#if image}
-      <div class="controls">
-        <label class="slider">
-          <span>Colori per area</span>
-          <input type="range" min="1" max="16" bind:value={rows} />
-          <output>{rows}</output>
-        </label>
+    {#if app.image}
+      <div class="layouts" role="radiogroup" aria-label="Layout della pagina">
+        {#each LAYOUTS as l}
+          <button
+            role="radio"
+            aria-checked={app.layout === l.id}
+            class:active={app.layout === l.id}
+            title={l.title}
+            onclick={() => (app.layout = l.id)}
+          >
+            <span class="lay-icon {l.id}" aria-hidden="true"><i></i><i></i><i></i></span>
+            {l.label}
+          </button>
+        {/each}
+      </div>
+      {#if resizable}
+        <button class="ghost small" onclick={() => app.resetSizes()} title="Riporta le sezioni alle proporzioni di default">Ripristina dimensioni</button>
+      {/if}
+
+      <div class="actions">
         <label class="check">
-          <input type="checkbox" bind:checked={showHex} />
+          <input type="checkbox" bind:checked={app.showHex} />
           Mostra HEX
         </label>
-        <label class="check">
-          <input type="checkbox" bind:checked={showAvg} />
-          Colore medio
-        </label>
-      </div>
-      <div class="actions">
-        {#if areas.length}
-          <button class="ghost" onclick={() => { areas = []; selectedId = null; }}>Cancella aree</button>
+        {#if app.areas.length && showsImage}
+          <button class="ghost" onclick={() => { app.areas = []; app.selectedAreaId = null; }}>Cancella aree</button>
         {/if}
         <button onclick={() => fileInput.click()}>Cambia immagine</button>
       </div>
     {/if}
   </header>
 
-  {#if !image}
+  {#if !app.image}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <main
       class="empty"
@@ -207,40 +251,16 @@
     </main>
   {:else}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <main
-      class="work"
-      ondragover={(e) => e.preventDefault()}
-      ondrop={onDrop}
-    >
-      <section class="canvas-pane">
-        <ImageStage
-          src={image.src}
-          imgW={image.w}
-          imgH={image.h}
-          bind:areas
-          bind:selectedId
-          onremove={removeArea}
-        />
-        <div class="hint">
-          Trascina sull'immagine per selezionare un'area · trascina un'area per spostarla · angoli per ridimensionare · <kbd>Canc</kbd> per eliminare
-        </div>
-      </section>
-
-      <aside class="palette-pane">
-        <div class="pane-title">
-          Palette
-          <span class="muted">{columns.length} {columns.length === 1 ? 'area' : 'aree'} × {rows} {rows === 1 ? 'colore' : 'colori'}</span>
-        </div>
-        <div class="grid-wrap">
-          {#if columns.length}
-            <PaletteGrid {columns} {rows} src={image.src} imgW={image.w} imgH={image.h} bind:selectedId {showHex} {showAvg} oncopy={copyHex} />
-          {:else}
-            <div class="placeholder">
-              Seleziona una o più aree sull'immagine:<br />per ognuna comparirà qui una colonna di colori, dal più chiaro al più scuro.
-            </div>
-          {/if}
-        </div>
-      </aside>
+    <main class="work" ondragover={(e) => e.preventDefault()} ondrop={onDrop}>
+      {#if app.layout === 'full'}
+        <Split bind:ratio={app.sizes.full.main} min={0.2} onreset={() => app.resetSize('full', 'main')} first={imagePane} second={paletteAndComposer} />
+      {:else if app.layout === 'select'}
+        <Split bind:ratio={app.sizes.select.main} min={0.2} onreset={() => app.resetSize('select', 'main')} first={imagePane} second={palettePane} />
+      {:else if app.layout === 'colors'}
+        <Split bind:ratio={app.sizes.colors.main} min={0.15} onreset={() => app.resetSize('colors', 'main')} first={palettePane} second={composerPane} />
+      {:else}
+        <Composer oncopy={copyText} />
+      {/if}
     </main>
   {/if}
 
@@ -260,7 +280,7 @@
     flex-shrink: 0;
     display: flex;
     align-items: center;
-    gap: 32px;
+    gap: 20px;
     padding: 0 20px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
@@ -284,11 +304,6 @@
   .logo i:nth-child(2) { background: #f4a261; }
   .logo i:nth-child(3) { background: #2a9d8f; }
   .logo i:nth-child(4) { background: #264653; }
-  .controls {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-  }
   .slider {
     display: flex;
     align-items: center;
@@ -296,7 +311,7 @@
     color: var(--muted);
   }
   .slider input {
-    width: 200px;
+    width: 140px;
   }
   .slider output {
     min-width: 22px;
@@ -310,10 +325,15 @@
     gap: 6px;
     color: var(--muted);
     cursor: pointer;
+    white-space: nowrap;
+  }
+  .actions .check {
+    margin-right: 8px;
   }
   .actions {
     margin-left: auto;
     display: flex;
+    align-items: center;
     gap: 8px;
   }
 
@@ -367,8 +387,7 @@
     flex: 1;
     min-width: 0;
     position: relative;
-    background:
-      repeating-conic-gradient(#1a1b20 0 25%, #16171b 0 50%) 0 0 / 24px 24px;
+    background: repeating-conic-gradient(#1a1b20 0 25%, #16171b 0 50%) 0 0 / 24px 24px;
   }
   .hint {
     position: absolute;
@@ -380,23 +399,88 @@
     background: rgb(15 16 19 / 0.85);
     padding: 5px 12px;
     border-radius: 999px;
-    white-space: nowrap;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    text-align: center;
+    line-height: 1.5;
     pointer-events: none;
   }
   .palette-pane {
-    width: 44%;
-    min-width: 360px;
-    max-width: 900px;
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    border-left: 1px solid var(--line);
     background: var(--panel);
   }
-  .pane-title {
+  .pane-bar {
     display: flex;
-    align-items: baseline;
-    gap: 10px;
-    padding: 14px 20px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 10px 20px;
+    min-height: 50px;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .link {
+    all: unset;
+    color: var(--accent);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .layouts {
+    display: flex;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 9px;
+    background: #0d0e11;
+    border: 1px solid var(--line);
+  }
+  .layouts button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .layouts button:hover {
+    color: var(--text);
+    background: #1d1f24;
+  }
+  .layouts button.active {
+    background: #2a2d35;
+    color: var(--text);
+  }
+  /* mini icona del layout: immagine, palette, composizione */
+  .lay-icon {
+    display: grid;
+    width: 18px;
+    height: 13px;
+    gap: 1.5px;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  .lay-icon i {
+    border-radius: 1.5px;
+    background: currentColor;
+    opacity: 0.85;
+  }
+  .lay-icon.full i:nth-child(1) { grid-row: 1 / 3; }
+  .lay-icon.select i:nth-child(1) { grid-row: 1 / 3; }
+  .lay-icon.select i:nth-child(2) { grid-row: 1 / 3; }
+  .lay-icon.select i:nth-child(3) { display: none; }
+  .lay-icon.colors i:nth-child(1) { grid-row: 1 / 3; opacity: 0.45; }
+  .lay-icon.colors i:nth-child(2) { grid-row: 1 / 3; }
+  .lay-icon.colors i:nth-child(3) { display: none; }
+  .lay-icon.compose i:nth-child(1) { grid-column: 1 / 3; grid-row: 1 / 3; }
+  .lay-icon.compose i:nth-child(n + 2) { display: none; }
+  .pane-title {
     font-weight: 600;
   }
   .muted {
@@ -411,7 +495,7 @@
     padding: 4px 20px 20px;
   }
   .placeholder {
-    height: 100%;
+    min-height: 100%;
     display: grid;
     place-items: center;
     text-align: center;

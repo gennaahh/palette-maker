@@ -8,9 +8,11 @@ Generatore di palette di colori nel browser, fatto con Svelte 5 e Vite. Nessun b
 
 1. *(Opzionale)* Carica un'immagine: trascinala sulla pagina, incollala con Ctrl+V o sceglila dal disco. In alternativa usa l'immagine di esempio.
 2. Trascina sull'immagine per selezionare una o più aree (trascina un'area per spostarla, gli angoli per ridimensionarla, Canc per eliminarla).
-3. Per ogni area compare una colonna di colori, ordinati a gradiente dal più chiaro al più scuro. Lo slider "Colori per area" sceglie quanti colori estrarre. Clic su un colore per copiarne il codice HEX.
+3. **Palette:** per ogni area compare una colonna di colori, ordinati a gradiente dal più chiaro al più scuro, più il colore medio dell'area. Lo slider "Colori per area" sceglie quanti colori estrarre.
+4. **Composizione:** clicca i colori della palette per selezionarli (l'icona in alto a destra copia l'HEX). Formano la riga "Base" di una seconda griglia; ogni riga aggiunta applica a tutti i colori base le sue regolazioni di luminosità, contrasto, saturazione, tonalità, temperatura e tinta. Le colonne si riordinano trascinando le intestazioni; clic su un colore per copiarlo, "Copia" su una riga per copiarla intera.
+5. **Layout:** Completo, Selezione (immagine + palette), Colori (palette + composizione, senza immagine), Composizione. Le sezioni si ridimensionano trascinando i divisori; doppio clic su un divisore o "Ripristina dimensioni" per tornare ai valori di default. Layout e dimensioni restano salvati nel browser.
 
-I colori si estraggono con k-means nello spazio colore OKLab; ogni colore è un pixel reale dell'immagine. L'ordine a gradiente mette ogni colore accanto a quello più simile.
+I colori si estraggono con k-means nello spazio colore OKLab; ogni colore è un pixel reale dell'immagine. Il colore medio e tutte le regolazioni sono calcolati in OKLab/OKLCH; i colori che escono dalla gamma sRGB vengono riportati dentro riducendo la saturazione, senza spostarne la tinta.
 
 ## Sviluppo
 

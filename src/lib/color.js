@@ -232,5 +232,76 @@ export function averageColor(imageData, rect) {
   }
   L /= s.n; A /= s.n; B /= s.n;
   const [r, g, b] = oklabToRgb(L, A, B);
-  return { r, g, b, hex: rgbToHex(r, g, b), L };
+  return { r, g, b, hex: rgbToHex(r, g, b), L, a: A, bb: B };
+}
+
+// ---------------------------------------------------------------------------
+// Regolazioni (righe della griglia di composizione), calcolate in OKLCH.
+
+function oklabToLinear(L, a, b) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+}
+
+const inGamut = (rgb) => rgb.every((v) => v >= -1e-4 && v <= 1 + 1e-4);
+
+/**
+ * OKLCH -> sRGB. Se il colore esce dalla gamma sRGB riduce il croma (a parità di
+ * luminosità e tonalità) invece di tagliare i canali, che sposterebbe la tinta.
+ */
+export function lchToRgb(L, C, h) {
+  L = Math.min(1, Math.max(0, L));
+  const ca = Math.cos(h), sa = Math.sin(h);
+  if (!inGamut(oklabToLinear(L, C * ca, C * sa))) {
+    let lo = 0, hi = C;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (inGamut(oklabToLinear(L, mid * ca, mid * sa))) lo = mid;
+      else hi = mid;
+    }
+    C = lo;
+  }
+  const [r, g, b] = oklabToLinear(L, C * ca, C * sa).map(fromLinear);
+  return { r, g, b, hex: rgbToHex(r, g, b), L, a: C * ca, bb: C * sa };
+}
+
+export const ADJUSTMENTS = [
+  { key: 'brightness', label: 'Luminosità', min: -100, max: 100 },
+  { key: 'contrast', label: 'Contrasto', min: -100, max: 100 },
+  { key: 'saturation', label: 'Saturazione', min: -100, max: 100 },
+  { key: 'hue', label: 'Tonalità', min: -180, max: 180, unit: '°' },
+  { key: 'temperature', label: 'Temperatura', min: -100, max: 100, hint: 'freddo ↔ caldo' },
+  { key: 'tint', label: 'Tinta', min: -100, max: 100, hint: 'verde ↔ magenta' },
+];
+
+export const defaultAdj = () => Object.fromEntries(ADJUSTMENTS.map((a) => [a.key, 0]));
+
+/**
+ * Applica le regolazioni di una riga a un colore (che ha L, a, bb in OKLab).
+ * pivotL è la luminosità media della riga base: il contrasto allarga o
+ * stringe le luminosità attorno a quel valore.
+ */
+export function adjustColor(c, adj, pivotL = 0.5) {
+  let L = c.L;
+  let a = c.a + adj.temperature * 0.0003 + adj.tint * 0.0008;
+  let b = c.bb + adj.temperature * 0.0008;
+  let C = Math.hypot(a, b);
+  const h = Math.atan2(b, a) + (adj.hue * Math.PI) / 180;
+
+  const s = adj.saturation / 100;
+  C *= 1 + (s > 0 ? s * 1.5 : s);
+
+  const br = adj.brightness / 100;
+  L = br >= 0 ? L + (1 - L) * br : L * (1 + br);
+
+  const ct = adj.contrast / 100;
+  L = pivotL + (L - pivotL) * (ct >= 0 ? 1 + ct * 2 : 1 + ct);
+
+  return lchToRgb(L, Math.max(0, C), h);
 }

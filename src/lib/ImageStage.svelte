@@ -1,7 +1,7 @@
 <script>
   // Mostra l'immagine e gestisce la selezione di aree rettangolari:
   // trascina sul vuoto per creare, trascina un'area per spostarla, gli angoli per ridimensionarla.
-  let { src, imgW, imgH, areas = $bindable(), selectedId = $bindable(), onremove } = $props();
+  let { src, imgW, imgH, areas = $bindable(), selectedId = $bindable(), onremove, newId } = $props();
 
   let boxW = $state(0);
   let boxH = $state(0);
@@ -13,7 +13,6 @@
   const dispH = $derived(imgH * scale);
 
   const LABEL_COLORS = ['#ff5d73', '#4cc9f0', '#ffd166', '#7bd88f', '#c77dff', '#ff9f1c', '#2ec4b6', '#f72585', '#a0c4ff', '#e9ff70'];
-  let nextId = 1;
 
   let drag = null; // { mode: 'create'|'move'|'resize', id, start, orig, anchor }
 
@@ -43,7 +42,7 @@
   function onStageDown(e) {
     if (e.button !== 0) return;
     const p = toImg(e);
-    const id = nextId++;
+    const id = newId();
     const used = new Set(areas.map((a) => a.color));
     const color = LABEL_COLORS.find((c) => !used.has(c)) ?? LABEL_COLORS[areas.length % LABEL_COLORS.length];
     drag = { mode: 'create', id, anchor: p };

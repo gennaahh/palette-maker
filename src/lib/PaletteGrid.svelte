@@ -1,9 +1,14 @@
 <script>
-  // Griglia: una colonna per area, colori ordinati dal più chiaro al più scuro.
-  let { columns, rows, src, imgW, imgH, selectedId = $bindable(), showHex, showAvg, oncopy } = $props();
+  // Griglia: una colonna per area, colori ordinati a gradiente dal più chiaro al più scuro.
+  // Clic su un colore: lo seleziona per la griglia di composizione. Icona: copia HEX.
+  import { app } from './state.svelte.js';
+  import Swatch from './Swatch.svelte';
+
+  let { oncopy } = $props();
 
   // anteprima ritagliata dell'area, via background-image
   function thumbStyle(a) {
+    const { w: imgW, h: imgH, src } = app.image;
     const sx = a.w ? imgW / a.w : 1;
     const sy = a.h ? imgH / a.h : 1;
     const px = imgW - a.w ? (a.x / (imgW - a.w)) * 100 : 0;
@@ -12,37 +17,37 @@
   }
 </script>
 
-<div class="grid" style:--rows={rows}>
-  {#each columns as col, i (col.area.id)}
-    <div class="col" class:selected={col.area.id === selectedId} style:--c={col.area.color}>
-      <button class="head" onclick={() => (selectedId = col.area.id)} title="Seleziona area {i + 1}">
+<div class="grid" style:--rows={app.rows}>
+  {#each app.columns as col, i (col.area.id)}
+    <div class="col" class:selected={col.area.id === app.selectedAreaId} style:--c={col.area.color}>
+      <button class="head" onclick={() => (app.selectedAreaId = col.area.id)} title="Seleziona area {i + 1}">
         <span class="num">{i + 1}</span>
         <span class="thumb" style={thumbStyle(col.area)}></span>
       </button>
       <div class="swatches">
         {#each col.colors as c}
-          <button
-            class="sw"
-            class:light={c.L > 0.68}
-            style:background={c.hex}
-            title="{c.hex.toUpperCase()} · {Math.round(c.weight * 100)}% dell'area — clic per copiare"
-            onclick={() => oncopy(c.hex)}
-          >
-            {#if showHex}<span>{c.hex.toUpperCase()}</span>{/if}
-          </button>
+          <Swatch
+            color={c}
+            picked={app.pickKeys.has(`${col.area.id}|palette|${c.hex}`)}
+            showHex={app.showHex}
+            title="{c.hex.toUpperCase()} · {Math.round(c.weight * 100)}% dell'area — clic per selezionare"
+            onpick={() => app.togglePick(c, col.area)}
+            {oncopy}
+          />
         {/each}
       </div>
-      {#if showAvg && col.avg}
-        <button
-          class="sw avg"
-          class:light={col.avg.L > 0.68}
-          style:background={col.avg.hex}
-          title="Colore medio area {i + 1}: {col.avg.hex.toUpperCase()} — clic per copiare"
-          onclick={() => oncopy(col.avg.hex)}
-        >
-          <small>Media</small>
-          {#if showHex}<span>{col.avg.hex.toUpperCase()}</span>{/if}
-        </button>
+      {#if app.showAvg && col.avg}
+        <div class="avg">
+          <Swatch
+            color={col.avg}
+            label="Media"
+            picked={app.pickKeys.has(`${col.area.id}|avg|${col.avg.hex}`)}
+            showHex={app.showHex}
+            title="Colore medio area {i + 1}: {col.avg.hex.toUpperCase()} — clic per selezionare"
+            onpick={() => app.togglePick(col.avg, col.area, 'avg')}
+            {oncopy}
+          />
+        </div>
       {/if}
     </div>
   {/each}
@@ -51,8 +56,7 @@
 <style>
   .grid {
     display: flex;
-    gap: 0;
-    height: 100%;
+    min-height: 100%;
     min-width: max-content;
   }
   .col {
@@ -61,7 +65,6 @@
     flex-direction: column;
     gap: 8px;
     flex-shrink: 0;
-    min-height: 0;
   }
   .head {
     all: unset;
@@ -100,59 +103,23 @@
   .swatches {
     flex: 1;
     display: grid;
-    grid-template-rows: repeat(var(--rows), minmax(22px, 1fr));
+    grid-template-rows: repeat(var(--rows), minmax(26px, 1fr));
     overflow: hidden;
-    min-height: 0;
   }
-  /* griglia unita: solo gli angoli esterni sono arrotondati */
-  .col:first-child .swatches {
-    border-radius: 8px 0 0 8px;
-  }
-  .col:last-child .swatches {
-    border-radius: 0 8px 8px 0;
-  }
-  .col:first-child:last-child .swatches {
-    border-radius: 8px;
-  }
-  .sw {
-    all: unset;
-    cursor: copy;
-    display: flex;
-    align-items: flex-end;
-    padding: 0 8px 4px;
-    font: 500 11px/1 var(--mono);
-    color: rgb(255 255 255 / 0.85);
-  }
-  /* riga del colore medio: staccata dalla palette, ma unita tra le colonne */
-  .sw.avg {
+  .avg {
     height: 52px;
     flex-shrink: 0;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-end;
-    gap: 4px;
+    display: flex;
+    overflow: hidden;
   }
-  .avg small {
-    font: 600 10px/1 var(--font);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    opacity: 0.8;
-  }
-  .col:first-child .avg {
+  /* griglia unita: solo gli angoli esterni sono arrotondati */
+  .col:first-child :is(.swatches, .avg) {
     border-radius: 8px 0 0 8px;
   }
-  .col:last-child .avg {
+  .col:last-child :is(.swatches, .avg) {
     border-radius: 0 8px 8px 0;
   }
-  .col:first-child:last-child .avg {
+  .col:first-child:last-child :is(.swatches, .avg) {
     border-radius: 8px;
-  }
-  .sw.light {
-    color: rgb(0 0 0 / 0.7);
-  }
-  .sw:hover {
-    position: relative;
-    z-index: 1;
-    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.85), inset 0 0 0 3px rgb(0 0 0 / 0.35);
   }
 </style>
