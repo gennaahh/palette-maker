@@ -1,0 +1,113 @@
+<script>
+  // Griglia: una colonna per area, colori ordinati dal più chiaro al più scuro.
+  let { columns, rows, src, imgW, imgH, selectedId = $bindable(), showHex, oncopy } = $props();
+
+  // anteprima ritagliata dell'area, via background-image
+  function thumbStyle(a) {
+    const sx = a.w ? imgW / a.w : 1;
+    const sy = a.h ? imgH / a.h : 1;
+    const px = imgW - a.w ? (a.x / (imgW - a.w)) * 100 : 0;
+    const py = imgH - a.h ? (a.y / (imgH - a.h)) * 100 : 0;
+    return `background-image:url("${src}");background-size:${sx * 100}% ${sy * 100}%;background-position:${px}% ${py}%`;
+  }
+</script>
+
+<div class="grid" style:--rows={rows}>
+  {#each columns as col, i (col.area.id)}
+    <div class="col" class:selected={col.area.id === selectedId} style:--c={col.area.color}>
+      <button class="head" onclick={() => (selectedId = col.area.id)} title="Seleziona area {i + 1}">
+        <span class="num">{i + 1}</span>
+        <span class="thumb" style={thumbStyle(col.area)}></span>
+      </button>
+      <div class="swatches">
+        {#each col.colors as c}
+          <button
+            class="sw"
+            class:light={c.L > 0.68}
+            style:background={c.hex}
+            title="{c.hex.toUpperCase()} · {Math.round(c.weight * 100)}% dell'area — clic per copiare"
+            onclick={() => oncopy(c.hex)}
+          >
+            {#if showHex}<span>{c.hex.toUpperCase()}</span>{/if}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/each}
+</div>
+
+<style>
+  .grid {
+    display: flex;
+    gap: 10px;
+    height: 100%;
+    min-width: max-content;
+  }
+  .col {
+    width: 104px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .head {
+    all: unset;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+  }
+  .col.selected .head {
+    border-color: var(--c);
+    background: color-mix(in srgb, var(--c) 12%, transparent);
+  }
+  .num {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 5px;
+    background: var(--c);
+    color: #111;
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .thumb {
+    flex: 1;
+    height: 34px;
+    border-radius: 5px;
+    background-repeat: no-repeat;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  }
+  .swatches {
+    flex: 1;
+    display: grid;
+    grid-template-rows: repeat(var(--rows), minmax(22px, 1fr));
+    border-radius: 8px;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .sw {
+    all: unset;
+    cursor: copy;
+    display: flex;
+    align-items: flex-end;
+    padding: 0 8px 4px;
+    font: 500 11px/1 var(--mono);
+    color: rgb(255 255 255 / 0.85);
+    transition: transform 0.08s;
+  }
+  .sw.light {
+    color: rgb(0 0 0 / 0.7);
+  }
+  .sw:hover {
+    transform: scaleX(1.06);
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.4);
+  }
+</style>
