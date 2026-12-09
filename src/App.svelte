@@ -23,6 +23,7 @@
   let fileInput;
   let ready = $state(false);
   let exportOpen = $state(false);
+  let exportSource = $state('palette');
 
   // riapre l'ultimo progetto e attiva il salvataggio automatico
   onMount(async () => {
@@ -61,6 +62,11 @@
   function onFile(e) {
     loadFiles([...(e.currentTarget.files ?? [])]);
     e.currentTarget.value = '';
+  }
+
+  function openCompositionExport() {
+    exportSource = 'composition';
+    exportOpen = true;
   }
 
   function addImageTab() {
@@ -240,7 +246,7 @@
         <input type="checkbox" bind:checked={app.showAvg} />
         Media
       </label>
-      <button class="small" disabled={!app.columns.length} onclick={() => (exportOpen = true)} title="Esporta la palette in CSS o JSON">Esporta</button>
+      <button class="small" disabled={!app.columns.length} onclick={() => { exportSource = 'palette'; exportOpen = true; }} title="Esporta la palette in CSS o JSON">Esporta</button>
     </div>
     <div class="grid-wrap">
       {#if app.columns.length}
@@ -261,7 +267,7 @@
 {/snippet}
 
 {#snippet composerPane()}
-  <Composer oncopy={copyText} />
+  <Composer oncopy={copyText} onexport={openCompositionExport} />
 {/snippet}
 
 {#snippet paletteAndComposer()}
@@ -376,7 +382,7 @@
       {:else if app.layout === 'colors'}
         <Split bind:ratio={app.sizes.colors.main} min={0.15} onreset={() => app.resetSize('colors', 'main')} first={palettePane} second={composerPane} />
       {:else}
-        <Composer oncopy={copyText} />
+        <Composer oncopy={copyText} onexport={openCompositionExport} />
       {/if}
     </main>
   {/if}
@@ -386,7 +392,7 @@
   {/if}
 
   <PresetsDialog />
-  <ExportDialog bind:open={exportOpen} />
+  <ExportDialog bind:open={exportOpen} source={exportSource} />
 
   {#if toast.message}
     <div class="toast" role="status">{toast.message}</div>

@@ -8,7 +8,7 @@
   import { presets } from './presets.svelte.js';
   import Tabs from './Tabs.svelte';
 
-  let { oncopy } = $props();
+  let { oncopy, onexport } = $props();
 
   const SHORT = { brightness: 'Lum', contrast: 'Contr', saturation: 'Sat', hue: 'Tono', temperature: 'Temp', tint: 'Tinta' };
 
@@ -52,6 +52,7 @@
       <button class="small preset-btn" onclick={() => (presets.open = true)} title="Salva, applica, importa ed esporta preset di righe">
         Preset{#if presets.list.length}<span class="badge">{presets.list.length}</span>{/if}
       </button>
+      <button class="small" disabled={!n} onclick={onexport} title="Esporta la composizione in CSS o JSON">Esporta</button>
     </div>
 
     <div class="scroll">

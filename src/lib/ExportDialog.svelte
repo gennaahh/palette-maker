@@ -1,10 +1,12 @@
 <script>
-  // Esporta la palette attiva in CSS (variabili custom) o JSON: anteprima, copia, download.
+  // Esporta la palette o la composizione attiva in CSS (variabili custom) o JSON:
+  // anteprima, copia, download. source: 'palette' | 'composition'.
   import { app } from './state.svelte.js';
   import { toast } from './toast.svelte.js';
-  import { buildCss, buildJson, downloadText, slug, FORMATS } from './paletteExport.js';
+  import { buildCss, buildJson, buildCompositionCss, buildCompositionJson, downloadText, slug, FORMATS } from './paletteExport.js';
 
-  let { open = $bindable(false) } = $props();
+  let { open = $bindable(false), source = 'palette' } = $props();
+  const isPal = $derived(source === 'palette');
 
   let dialog;
   let kind = $state('css'); // 'css' | 'json'
@@ -14,14 +16,20 @@
 
   $effect(() => {
     if (open && !dialog.open) {
-      prefix = slug(app.palette?.name ?? 'palette');
+      prefix = isPal ? slug(app.palette?.name ?? 'palette') : slug(app.composition?.name ?? 'composizione', 'composizione');
       avg = app.showAvg;
       dialog.showModal();
     } else if (!open && dialog.open) dialog.close();
   });
 
-  const text = $derived(open ? (kind === 'css' ? buildCss({ prefix, format, avg }) : buildJson({ prefix, avg })) : '');
-  const nColors = $derived(app.columns.reduce((n, c) => n + c.colors.length + (avg ? 1 : 0), 0));
+  const text = $derived.by(() => {
+    if (!open) return '';
+    if (isPal) return kind === 'css' ? buildCss({ prefix, format, avg }) : buildJson({ prefix, avg });
+    return kind === 'css' ? buildCompositionCss({ prefix, format }) : buildCompositionJson({ prefix });
+  });
+  const nColors = $derived(
+    isPal ? app.columns.reduce((n, c) => n + c.colors.length + (avg ? 1 : 0), 0) : app.picks.length * (app.adjRows.length + 1)
+  );
 
   async function copy() {
     try {
@@ -33,7 +41,7 @@
   }
 
   function download() {
-    const name = `${slug(prefix)}.${kind}`;
+    const name = `${slug(prefix, isPal ? 'palette' : 'composizione')}.${kind}`;
     downloadText(text, name, kind === 'css' ? 'text/css' : 'application/json');
     toast.show(`Scaricato ${name}`);
   }
@@ -44,12 +52,17 @@
 <dialog bind:this={dialog} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
   <div class="inner">
     <header>
-      <h2>Esporta palette</h2>
+      <h2>{isPal ? 'Esporta palette' : 'Esporta composizione'}</h2>
       <button class="icon ghost" aria-label="Chiudi" onclick={() => (open = false)}>×</button>
     </header>
     <p class="lead">
-      <b>{app.palette?.name}</b>{#if app.imageTab}&nbsp;· {app.imageTab.name}{/if} — {app.columns.length}
-      {app.columns.length === 1 ? 'area' : 'aree'}, {nColors} colori
+      {#if isPal}
+        <b>{app.palette?.name}</b>{#if app.imageTab}&nbsp;· {app.imageTab.name}{/if} — {app.columns.length}
+        {app.columns.length === 1 ? 'area' : 'aree'}, {nColors} colori
+      {:else}
+        <b>{app.composition?.name}</b> — {app.picks.length} {app.picks.length === 1 ? 'colore' : 'colori'} ×
+        {app.adjRows.length + 1} {app.adjRows.length ? 'righe' : 'riga'}, {nColors} colori
+      {/if}
     </p>
 
     <div class="opts">
@@ -68,9 +81,17 @@
         <span>{kind === 'css' ? 'Prefisso' : 'Id'}</span>
         <input bind:value={prefix} spellcheck="false" aria-label="Prefisso delle variabili" />
       </label>
-      <label class="check"><input type="checkbox" bind:checked={avg} /> Colore medio</label>
+      {#if isPal}
+        <label class="check"><input type="checkbox" bind:checked={avg} /> Colore medio</label>
+      {/if}
     </div>
-    {#if kind === 'css'}
+    {#if !isPal}
+      {#if kind === 'css'}
+        <p class="hint">Variabili <code>--{slug(prefix, 'composizione')}-<i>riga</i>-<i>n</i></code>: <i>riga</i> è "base" o il nome della variante, <i>n</i> la colonna.</p>
+      {:else}
+        <p class="hint">Per ogni riga (Base e varianti): nome, regolazioni applicate e colori in HEX, RGB e OKLCH, nell'ordine delle colonne.</p>
+      {/if}
+    {:else if kind === 'css'}
       <p class="hint">Variabili <code>--{slug(prefix)}-<i>area</i>-<i>n</i></code>, dal colore più chiaro (1) al più scuro{avg ? `, più --${slug(prefix)}-<area>-avg` : ''}.</p>
     {:else}
       <p class="hint">Per ogni area: posizione sull'immagine, colori in HEX, RGB e OKLCH con la quota dell'area che occupano (%){avg ? ', colore medio' : ''}.</p>

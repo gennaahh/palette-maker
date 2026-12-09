@@ -1,4 +1,5 @@
-// Esportazione della palette attiva in CSS (variabili custom) e JSON.
+// Esportazione della palette o della composizione attiva in CSS (variabili custom) e JSON.
+import { ADJUSTMENTS } from './color.js';
 import { app } from './state.svelte.js';
 
 export function slug(s, fallback = 'palette') {
@@ -28,7 +29,13 @@ export const FORMATS = [
   { id: 'oklch', label: 'OKLCH' },
 ];
 
+const fromHex = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
 function cssColor(c, format) {
+  if (format === 'rgb' && c.r == null) {
+    const [r, g, b] = fromHex(c.hex);
+    return `rgb(${r} ${g} ${b})`;
+  }
   if (format === 'rgb') return `rgb(${c.r} ${c.g} ${c.b})`;
   if (format === 'oklch') {
     const o = oklch(c);
@@ -54,8 +61,10 @@ export function buildCss({ prefix, format, avg }) {
   return lines.join('\n') + '\n';
 }
 
+const jsonColor = (c) => ({ hex: c.hex.toUpperCase(), rgb: c.r == null ? fromHex(c.hex) : [c.r, c.g, c.b], oklch: oklch(c) });
+
 export function buildJson({ prefix, avg }) {
-  const color = (c) => ({ hex: c.hex.toUpperCase(), rgb: [c.r, c.g, c.b], oklch: oklch(c) });
+  const color = jsonColor;
   const data = {
     name: app.palette?.name ?? 'Palette',
     id: slug(prefix),
@@ -81,4 +90,50 @@ export function downloadText(text, name, type) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------------------------------------------------------------------------
+// composizione: riga Base (colori selezionati) + una riga per ogni variante
+
+/** Righe della composizione attiva con un nome di variabile unico per ognuna. */
+function compositionRows() {
+  const used = new Set();
+  const key = (name) => {
+    const base = slug(name, 'riga');
+    let k = base;
+    for (let i = 2; used.has(k); i++) k = `${base}-${i}`;
+    used.add(k);
+    return k;
+  };
+  return [
+    { name: 'Base', key: key('base'), adj: null, colors: app.picks },
+    ...app.composed.map(({ row, colors }) => ({ name: row.name, key: key(row.name), adj: row.adj, colors })),
+  ];
+}
+
+export function buildCompositionCss({ prefix, format }) {
+  const p = slug(prefix, 'composizione');
+  const lines = [`/* ${app.composition?.name ?? 'Composizione'} — Palette Maker */`, ':root {'];
+  for (const row of compositionRows()) {
+    lines.push(`  /* ${row.name.replace(/\*\//g, '')} */`);
+    row.colors.forEach((c, j) => lines.push(`  --${p}-${row.key}-${j + 1}: ${cssColor(c, format)};`));
+  }
+  lines.push('}');
+  return lines.join('\n') + '\n';
+}
+
+export function buildCompositionJson({ prefix }) {
+  const data = {
+    name: app.composition?.name ?? 'Composizione',
+    id: slug(prefix, 'composizione'),
+    colors: app.picks.length,
+    rows: compositionRows().map((row) => ({
+      name: row.name,
+      id: row.key,
+      ...(row.adj ? { adjustments: Object.fromEntries(ADJUSTMENTS.map((a) => [a.key, row.adj[a.key] ?? 0])) } : {}),
+      colors: row.colors.map(jsonColor),
+    })),
+    exportedAt: new Date().toISOString(),
+  };
+  return JSON.stringify(data, null, 2) + '\n';
 }
