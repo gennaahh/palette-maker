@@ -8,6 +8,7 @@ import { defaultAdj } from './color.js';
 import { db } from './db.js';
 import { imageFromBlob, imageFromStored, thumbFromStored, blobToDataUrl, dataUrlToBlob } from './imageio.js';
 import { toast } from './toast.svelte.js';
+import { presets, PRESET_FORMAT } from './presets.svelte.js';
 
 const P = 'palette-maker:';
 const CURRENT_KEY = P + 'current';
@@ -367,7 +368,7 @@ class Projects {
       return 0;
     }
     await this.flush();
-    let imported = 0, failed = 0, full = false;
+    let imported = 0, failed = 0, full = false, delegated = false;
     const add = async (data, blob, thumb) => {
       const ok = await this.#enqueue(() => this.#write({ ...data, id: newProjectId(), updatedAt: Date.now() + imported }, blob, thumb));
       if (ok) imported++;
@@ -389,6 +390,12 @@ class Projects {
           await add(data, img.blob, img.thumb);
         } else if (/\.json$/i.test(file.name) || file.type === 'application/json') {
           const json = JSON.parse(await file.text());
+          if (json?.format === PRESET_FORMAT) {
+            // file di preset finito qui: lo gestisce l'importatore dei preset
+            if (await presets.importFiles([file])) presets.open = true;
+            delegated = true;
+            continue;
+          }
           const list = json?.format === FORMAT && Array.isArray(json.projects) ? json.projects : null;
           if (!list) {
             failed++;
@@ -420,6 +427,7 @@ class Projects {
         failed++;
       }
     }
+    if (delegated && !imported && !failed) return 0; // solo preset: avvisa già il loro importatore
     const parts = [];
     if (imported) parts.push(imported === 1 ? '1 progetto importato' : `${imported} progetti importati`);
     if (failed) {

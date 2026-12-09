@@ -10,6 +10,8 @@
   import { imageFromBlob } from './lib/imageio.js';
   import Sidebar from './lib/Sidebar.svelte';
   import InfoButton from './lib/InfoButton.svelte';
+  import PresetsDialog from './lib/PresetsDialog.svelte';
+  import { presets, jsonFormat, PRESET_FORMAT } from './lib/presets.svelte.js';
   import { onMount } from 'svelte';
 
   const THEME_LABEL = { auto: 'Auto', light: 'Chiaro', dark: 'Scuro' };
@@ -61,7 +63,11 @@
     const files = [...(e.dataTransfer?.files ?? [])];
     const json = files.filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
     if (json.length) {
-      if (await projects.importFiles(json)) projects.open = true;
+      // ogni file va al suo importatore in base al formato
+      const presetFiles = [], projectFiles = [];
+      for (const f of json) ((await jsonFormat(f)) === PRESET_FORMAT ? presetFiles : projectFiles).push(f);
+      if (presetFiles.length && (await presets.importFiles(presetFiles))) presets.open = true;
+      if (projectFiles.length && (await projects.importFiles(projectFiles))) projects.open = true;
       return;
     }
     const img = files.find((f) => f.type.startsWith('image/'));
@@ -334,6 +340,8 @@
   {#if projects.open}
     <Sidebar />
   {/if}
+
+  <PresetsDialog />
 
   {#if toast.message}
     <div class="toast" role="status">{toast.message}</div>

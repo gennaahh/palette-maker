@@ -5,6 +5,7 @@
   import { app } from './state.svelte.js';
   import { ADJUSTMENTS, defaultAdj } from './color.js';
   import Swatch from './Swatch.svelte';
+  import { presets } from './presets.svelte.js';
 
   let { oncopy } = $props();
 
@@ -46,6 +47,9 @@
       {#if n}
         <button class="ghost small" onclick={() => (app.picks = [])}>Svuota selezione</button>
       {/if}
+      <button class="small preset-btn" onclick={() => (presets.open = true)} title="Salva, applica, importa ed esporta preset di righe">
+        Preset{#if presets.list.length}<span class="badge">{presets.list.length}</span>{/if}
+      </button>
     </div>
 
     <div class="scroll">
@@ -183,8 +187,9 @@
   }
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     padding: 10px 16px 10px 20px;
     min-height: 50px;
   }
@@ -193,6 +198,21 @@
   }
   .toolbar > * {
     white-space: nowrap;
+  }
+  .preset-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .badge {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--sunken);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
   }
   .spacer {
     flex: 1;
