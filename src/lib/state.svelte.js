@@ -1,6 +1,8 @@
 // Stato condiviso dell'app.
 import { extractPalette, averageColor, adjustColor, defaultAdj } from './color.js';
 
+export const DEFAULT_NAME = 'Senza titolo';
+
 export const LAYOUTS = [
   { id: 'full', label: 'Completo', title: 'Immagine, palette e composizione' },
   { id: 'select', label: 'Selezione', title: 'Immagine e palette' },
@@ -16,32 +18,6 @@ const DEFAULT_SIZES = {
 };
 
 const UI_KEY = 'palette-maker:ui';
-const WORK_KEY = 'palette-maker:work';
-
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-
-// selezioni e righe salvate; i dati non validi vengono scartati
-function loadWork() {
-  try {
-    const w = JSON.parse(localStorage.getItem(WORK_KEY));
-    if (!w) return null;
-    const picks = (Array.isArray(w.picks) ? w.picks : []).filter(
-      (p) => p && isNum(p.id) && typeof p.hex === 'string' && /^#[0-9a-f]{6}$/i.test(p.hex) && isNum(p.L) && isNum(p.a) && isNum(p.bb)
-    );
-    const adjRows = (Array.isArray(w.adjRows) ? w.adjRows : [])
-      .filter((r) => r && isNum(r.id) && r.adj && typeof r.adj === 'object')
-      .map((r) => {
-        const adj = defaultAdj();
-        for (const k in adj) if (isNum(r.adj[k])) adj[k] = r.adj[k];
-        return { id: r.id, name: String(r.name ?? 'Variante'), adj };
-      });
-    const selectedRowId = adjRows.some((r) => r.id === w.selectedRowId) ? w.selectedRowId : null;
-    return { picks, adjRows, selectedRowId };
-  } catch {
-    return null;
-  }
-}
-
 function loadUi() {
   try {
     const ui = JSON.parse(localStorage.getItem(UI_KEY));
@@ -56,8 +32,15 @@ function loadUi() {
 }
 
 class AppState {
+  // progetto corrente
+  projectId = $state(newProjectId());
+  projectName = $state(DEFAULT_NAME);
+  createdAt = Date.now();
+  // true se l'immagine è cambiata e va riscritta nello storage
+  imageDirty = false;
+
   // immagine e aree
-  image = $state(null); // { src, w, h, data: ImageData, name }
+  image = $state.raw(null); // { src, w, h, data: ImageData, name, dataUrl, thumb }
   areas = $state([]);
   selectedAreaId = $state(null);
   rows = $state(6);
@@ -82,14 +65,6 @@ class AppState {
     if (ui) {
       this.layout = ui.layout;
       this.sizes = ui.sizes;
-    }
-    const work = loadWork();
-    if (work) {
-      this.picks = work.picks;
-      this.adjRows = work.adjRows;
-      this.selectedRowId = work.selectedRowId;
-      // i nuovi id partono dopo quelli salvati
-      this.#nextId = Math.max(0, ...work.picks.map((p) => p.id), ...work.adjRows.map((r) => r.id)) + 1;
     }
   }
 
@@ -131,6 +106,9 @@ class AppState {
   setImage(image) {
     if (this.image) URL.revokeObjectURL(this.image.src);
     this.image = image;
+    this.imageDirty = true;
+    // un progetto senza nome prende il nome del file
+    if (this.projectName === DEFAULT_NAME && image.name) this.projectName = image.name.replace(/\.[^.]+$/, '');
     this.areas = [];
     this.selectedAreaId = null;
     this.zoom = 1;
@@ -190,15 +168,49 @@ class AppState {
     this.sizes[layout][key] = DEFAULT_SIZES[layout][key];
   }
 
-  saveWork() {
-    try {
-      localStorage.setItem(
-        WORK_KEY,
-        JSON.stringify({ picks: this.picks, adjRows: this.adjRows, selectedRowId: this.selectedRowId })
-      );
-    } catch {
-      /* storage non disponibile o pieno */
-    }
+  /** Dati del progetto da salvare (l'immagine viaggia a parte). */
+  snapshot() {
+    return {
+      id: this.projectId,
+      name: this.projectName,
+      createdAt: this.createdAt,
+      image: this.image ? { name: this.image.name, w: this.image.w, h: this.image.h } : null,
+      areas: this.areas,
+      rows: this.rows,
+      showAvg: this.showAvg,
+      picks: this.picks,
+      adjRows: this.adjRows,
+      selectedRowId: this.selectedRowId,
+    };
+  }
+
+  /** Carica un progetto (dati già validati) con la sua immagine decodificata, o null. */
+  loadProject(d, image) {
+    if (this.image) URL.revokeObjectURL(this.image.src);
+    this.projectId = d.id;
+    this.projectName = d.name;
+    this.createdAt = d.createdAt;
+    this.image = image;
+    this.imageDirty = false;
+    this.areas = d.areas;
+    this.rows = d.rows;
+    this.showAvg = d.showAvg;
+    this.picks = d.picks;
+    this.adjRows = d.adjRows;
+    this.selectedRowId = d.selectedRowId;
+    this.selectedAreaId = null;
+    this.zoom = 1;
+    this.#cache = new Map();
+    // i nuovi id partono dopo quelli del progetto
+    this.#nextId = Math.max(0, ...d.areas.map((a) => a.id), ...d.picks.map((p) => p.id), ...d.adjRows.map((r) => r.id)) + 1;
+  }
+
+  /** Progetto nuovo e vuoto. */
+  resetProject() {
+    this.loadProject(
+      { id: newProjectId(), name: DEFAULT_NAME, createdAt: Date.now(), areas: [], rows: 6, showAvg: true, picks: [], adjRows: [], selectedRowId: null },
+      null
+    );
   }
 
   saveUi() {
@@ -208,6 +220,10 @@ class AppState {
       /* storage non disponibile: pazienza */
     }
   }
+}
+
+export function newProjectId() {
+  return globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
 export const app = new AppState();

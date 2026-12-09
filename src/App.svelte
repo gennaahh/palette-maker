@@ -5,15 +5,25 @@
   import Split from './lib/Split.svelte';
   import { app, LAYOUTS } from './lib/state.svelte.js';
   import { theme } from './lib/theme.svelte.js';
+  import { projects } from './lib/projects.svelte.js';
+  import { toast } from './lib/toast.svelte.js';
+  import { imageFromBlob } from './lib/imageio.js';
+  import Sidebar from './lib/Sidebar.svelte';
+  import InfoButton from './lib/InfoButton.svelte';
+  import { onMount } from 'svelte';
 
   const THEME_LABEL = { auto: 'Auto', light: 'Chiaro', dark: 'Scuro' };
   const THEME_NEXT = { auto: 'chiaro', light: 'scuro', dark: 'automatico' };
 
-  const MAX_SIDE = 1600; // l'immagine di lavoro viene ridotta per tenere l'analisi veloce
-
   let dragOver = $state(false);
-  let toast = $state(null);
   let fileInput;
+  let ready = $state(false);
+
+  // riapre l'ultimo progetto e attiva il salvataggio automatico
+  onMount(async () => {
+    await projects.init();
+    ready = true;
+  });
 
   const showsImage = $derived(app.layout === 'full' || app.layout === 'select');
 
@@ -24,33 +34,16 @@
     app.saveUi();
   });
 
-  // selezioni e righe di composizione restano salvate nel browser
-  $effect(() => {
-    JSON.stringify([app.picks, app.adjRows, app.selectedRowId]);
-    app.saveWork();
-  });
-
   async function loadBlob(blob, name = 'immagine') {
     if (!blob || !blob.type.startsWith('image/')) return;
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.src = url;
+    let image;
     try {
-      await img.decode();
+      image = await imageFromBlob(blob, name);
     } catch {
-      showToast('Impossibile leggere questa immagine');
-      URL.revokeObjectURL(url);
+      toast.show('Impossibile leggere questa immagine');
       return;
     }
-    const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.round(img.naturalWidth * k);
-    const h = Math.round(img.naturalHeight * k);
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, w, h);
-    app.setImage({ src: url, w, h, data: ctx.getImageData(0, 0, w, h), name });
+    app.setImage(image);
     // con una nuova immagine serve vederla per selezionare le aree
     if (!showsImage) app.layout = 'full';
   }
@@ -61,11 +54,18 @@
     e.currentTarget.value = '';
   }
 
-  function onDrop(e) {
+  // file trascinati sulla pagina: un .json importa progetti, un'immagine va nel progetto aperto
+  async function onDrop(e) {
     e.preventDefault();
     dragOver = false;
-    const f = e.dataTransfer?.files?.[0];
-    if (f) loadBlob(f, f.name);
+    const files = [...(e.dataTransfer?.files ?? [])];
+    const json = files.filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
+    if (json.length) {
+      if (await projects.importFiles(json)) projects.open = true;
+      return;
+    }
+    const img = files.find((f) => f.type.startsWith('image/'));
+    if (img) loadBlob(img, img.name);
   }
 
   function onPaste(e) {
@@ -79,7 +79,8 @@
       e.preventDefault();
       app.removeArea(app.selectedAreaId);
     } else if (e.key === 'Escape') {
-      app.selectedAreaId = null;
+      if (projects.open) projects.open = false;
+      else app.selectedAreaId = null;
     }
   }
 
@@ -125,17 +126,10 @@
   async function copyText(text, message) {
     try {
       await navigator.clipboard.writeText(text.toUpperCase());
-      showToast(message ?? `Copiato ${text.toUpperCase()}`);
+      toast.show(message ?? `Copiato ${text.toUpperCase()}`);
     } catch {
-      showToast(text.toUpperCase());
+      toast.show(text.toUpperCase());
     }
-  }
-
-  let toastTimer;
-  function showToast(msg) {
-    toast = msg;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast = null), 1600);
   }
 </script>
 
@@ -179,9 +173,7 @@
       newId={app.newId}
       bind:zoom={app.zoom}
     />
-    <div class="hint">
-      Trascina sull'immagine per selezionare un'area · trascina un'area per spostarla · angoli per ridimensionare · <kbd>Canc</kbd> per eliminare · <kbd>Ctrl</kbd>+rotellina per lo zoom, <kbd>Spazio</kbd>+trascina per spostarti
-    </div>
+    <InfoButton />
   </section>
   {/if}
 {/snippet}
@@ -230,9 +222,33 @@
 
 <div class="app">
   <header>
+    <button
+      class="ghost small sidebar-toggle"
+      class:active={projects.open}
+      onclick={() => (projects.open = !projects.open)}
+      title="Progetti salvati"
+      aria-expanded={projects.open}
+    >
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"
+        ><rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M7.5 3.5v13" /></svg
+      >
+      Progetti
+    </button>
     <div class="brand">
-      <span class="logo"><i></i><i></i><i></i><i></i></span>
-      Palette Maker
+      <span class="logo" title="Palette Maker"><i></i><i></i><i></i><i></i></span>
+      {#if !app.hasWork}
+        Palette Maker
+      {:else}
+        <input
+          class="pname"
+          bind:value={app.projectName}
+          onblur={() => !app.projectName.trim() && (app.projectName = 'Senza titolo')}
+          onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          aria-label="Nome del progetto"
+          title="Nome del progetto · clic per rinominare"
+          size={Math.max(8, Math.min(28, app.projectName.length + 1))}
+        />
+      {/if}
     </div>
 
     {#if app.hasWork}
@@ -287,7 +303,9 @@
     </button>
   </header>
 
-  {#if !app.hasWork}
+  {#if !ready}
+    <main></main>
+  {:else if !app.hasWork}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <main
       class="empty"
@@ -313,8 +331,12 @@
     </main>
   {/if}
 
-  {#if toast}
-    <div class="toast">{toast}</div>
+  {#if projects.open}
+    <Sidebar />
+  {/if}
+
+  {#if toast.message}
+    <div class="toast" role="status">{toast.message}</div>
   {/if}
 </div>
 
@@ -334,7 +356,43 @@
     border-bottom: 1px solid var(--line);
     background: var(--panel);
   }
+  .sidebar-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: -8px;
+  }
+  .sidebar-toggle.active {
+    background: var(--active);
+    box-shadow: var(--active-shadow);
+  }
+  .pname {
+    font: inherit;
+    font-weight: 500;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 3px 6px;
+    margin-left: -6px;
+    outline: none;
+    max-width: 240px;
+    text-overflow: ellipsis;
+  }
+  .pname:hover {
+    border-color: var(--line-strong);
+  }
+  .pname:focus {
+    border-color: var(--accent);
+    background: var(--bg);
+  }
+  header :global(button),
+  header label {
+    white-space: nowrap;
+  }
   .brand {
+    white-space: nowrap;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -455,22 +513,6 @@
     position: relative;
     background: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 24px 24px;
   }
-  .hint {
-    position: absolute;
-    left: 50%;
-    bottom: 10px;
-    transform: translateX(-50%);
-    font-size: 12px;
-    color: var(--muted);
-    background: var(--overlay);
-    padding: 5px 12px;
-    border-radius: 999px;
-    width: max-content;
-    max-width: calc(100% - 24px);
-    text-align: center;
-    line-height: 1.5;
-    pointer-events: none;
-  }
   .palette-pane {
     flex: 1;
     min-width: 0;
@@ -574,6 +616,7 @@
   }
 
   .toast {
+    z-index: 30;
     position: fixed;
     bottom: 24px;
     right: 24px;
