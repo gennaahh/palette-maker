@@ -1,8 +1,8 @@
 <script>
-  // Mostra l'immagine e gestisce la selezione di aree rettangolari:
-  // trascina sul vuoto per creare, trascina un'area per spostarla, gli angoli per ridimensionarla.
-  // Zoom: 1 = l'immagine entra interamente nella sezione. Ctrl/⌘ + rotellina zooma sul cursore;
-  // quando è ingrandita ci si sposta con la rotellina, le barre, Spazio + trascina o il tasto centrale.
+  // Shows the image and handles the selection of rectangular areas:
+  // drag on empty space to create, drag an area to move it, its corners to resize it.
+  // Zoom: 1 = the image fits entirely in the section. Ctrl/⌘ + wheel zooms at the cursor;
+  // when zoomed in, pan with the wheel, the scrollbars, Space + drag or the middle button.
   import { onMount, tick } from 'svelte';
 
   let { src, imgW, imgH, areas = $bindable(), selectedId = $bindable(), onremove, newId, zoom = $bindable(1) } = $props();
@@ -16,13 +16,13 @@
   let boxEl = $state();
   let stageEl = $state();
 
-  // scala "adatta": misurata sul contenitore esterno, così le barre di scorrimento non la fanno oscillare
+  // "fit" scale: measured on the outer container, so scrollbars don't make it oscillate
   const fit = $derived(frameW && frameH ? Math.min((frameW - PAD * 2) / imgW, (frameH - PAD * 2) / imgH) : 0);
   const scale = $derived(fit * zoom);
   const dispW = $derived(Math.floor(imgW * scale));
   const dispH = $derived(Math.floor(imgH * scale));
 
-  /** Cambia zoom tenendo fermo il punto dell'immagine sotto (cx, cy); di default il centro della vista. */
+  /** Changes zoom keeping the image point under (cx, cy) fixed; defaults to the center of the view. */
   async function setZoom(z, cx, cy) {
     z = clamp(z, ZMIN, ZMAX);
     if (!boxEl || !stageEl || z === zoom) return;
@@ -41,19 +41,19 @@
     boxEl.scrollTop += s2.top + fy * s2.height - cy;
   }
 
-  // lo slider lavora in scala logaritmica: ogni tratto raddoppia lo zoom
+  // the slider works on a log scale: each step doubles the zoom
   const zoomLog = $derived(Math.log2(zoom));
 
   function onWheel(e) {
-    if (!(e.ctrlKey || e.metaKey)) return; // senza modificatore: scorrimento normale
+    if (!(e.ctrlKey || e.metaKey)) return; // without modifier: normal scrolling
     e.preventDefault();
     setZoom(zoom * Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY);
   }
 
   onMount(() => {
-    // listener non passivo, necessario per bloccare lo zoom della pagina del browser
+    // non-passive listener, needed to block the browser's page zoom
     boxEl.addEventListener('wheel', onWheel, { passive: false });
-    // tornando su questa vista con uno zoom già attivo, si riparte dal centro
+    // returning to this view with a zoom already active, start from the center
     requestAnimationFrame(() => {
       boxEl.scrollLeft = (boxEl.scrollWidth - boxEl.clientWidth) / 2;
       boxEl.scrollTop = (boxEl.scrollHeight - boxEl.clientHeight) / 2;
@@ -61,7 +61,7 @@
     return () => boxEl.removeEventListener('wheel', onWheel);
   });
 
-  // Spazio tenuto premuto: trascinando si sposta la vista invece di selezionare
+  // Space held down: dragging pans the view instead of selecting
   let spaceHeld = $state(false);
   let panning = $state(false);
   function onKeyDown(e) {
@@ -146,7 +146,7 @@
     if (e.button !== 0) return;
     e.stopPropagation();
     selectedId = area.id;
-    // l'angolo opposto resta fisso
+    // the opposite corner stays fixed
     const anchor = {
       x: corner.includes('l') ? area.x + area.w : area.x,
       y: corner.includes('t') ? area.y + area.h : area.y,
@@ -172,7 +172,7 @@
   function onUp() {
     if (!drag) return;
     const a = areas.find((x) => x.id === drag.id);
-    // un semplice click (o un'area minuscola) non crea nulla
+    // a simple click (or a tiny area) creates nothing
     const minSize = 6 / scale;
     if (a && (a.w < minSize || a.h < minSize)) {
       if (drag.mode === 'create') {
@@ -228,7 +228,7 @@
             {i + 1}
             <button
               class="del"
-              title="Rimuovi area"
+              title="Remove area"
               onpointerdown={(e) => e.stopPropagation()}
               onclick={() => onremove(area.id)}>×</button
             >
@@ -247,19 +247,19 @@
 </div>
 
 <div class="zoombar">
-  <button class="zbtn" title="Riduci" aria-label="Riduci zoom" disabled={zoom <= ZMIN} onclick={() => setZoom(zoom / 1.25)}>−</button>
+  <button class="zbtn" title="Zoom out" aria-label="Zoom out" disabled={zoom <= ZMIN} onclick={() => setZoom(zoom / 1.25)}>−</button>
   <input
     type="range"
     min="0"
     max={Math.log2(ZMAX)}
     step="0.01"
     value={zoomLog}
-    aria-label="Zoom immagine"
+    aria-label="Image zoom"
     oninput={(e) => setZoom(2 ** +e.currentTarget.value)}
   />
-  <button class="zbtn" title="Ingrandisci" aria-label="Aumenta zoom" disabled={zoom >= ZMAX} onclick={() => setZoom(zoom * 1.25)}>+</button>
+  <button class="zbtn" title="Zoom in" aria-label="Zoom in" disabled={zoom >= ZMAX} onclick={() => setZoom(zoom * 1.25)}>+</button>
   <span class="zval">{Math.round(zoom * 100)}%</span>
-  <button class="zfit" title="Adatta l'immagine alla sezione" disabled={zoom === 1} onclick={() => setZoom(1)}>Adatta</button>
+  <button class="zfit" title="Fit the image to the section" disabled={zoom === 1} onclick={() => setZoom(1)}>Fit</button>
 </div>
 </div>
 

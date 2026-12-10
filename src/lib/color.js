@@ -1,4 +1,4 @@
-// Utility colore: conversioni sRGB <-> OKLab, estrazione palette via k-means, ordinamento a gradiente.
+// Color utilities: sRGB <-> OKLab conversions, palette extraction via k-means, gradient sorting.
 
 const toLinear = (c) => {
   c /= 255;
@@ -21,7 +21,7 @@ export function rgbToHex(r, g, b) {
   return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
-// PRNG deterministico: stessa area => stessa palette.
+// Deterministic PRNG: same area => same palette.
 export function mulberry32(seed) {
   return function () {
     seed |= 0;
@@ -34,7 +34,7 @@ export function mulberry32(seed) {
 
 const MAX_SAMPLES = 5000;
 
-/** Campiona i pixel di un'area rettangolare (coordinate in pixel di imageData). */
+/** Samples the pixels of a rectangular area (coordinates in imageData pixels). */
 function samplePixels(imageData, rect) {
   const { width, data } = imageData;
   const x0 = Math.max(0, Math.floor(rect.x));
@@ -51,7 +51,7 @@ function samplePixels(imageData, rect) {
     const yi = Math.floor(y);
     for (let x = x0; x < x1; x += step) {
       const i = (yi * width + Math.floor(x)) * 4;
-      if (data[i + 3] < 128) continue; // ignora pixel trasparenti
+      if (data[i + 3] < 128) continue; // skip transparent pixels
       const r = data[i], g = data[i + 1], b = data[i + 2];
       rgb.push(r, g, b);
       lab.push(...rgbToOklab(r, g, b));
@@ -67,9 +67,9 @@ const dist2 = (a, i, c, j) => {
 };
 
 /**
- * Estrae k colori dall'area con k-means (k-means++ in spazio OKLab).
- * Ogni colore restituito è un pixel reale dell'immagine (il più vicino al centroide),
- * così si evitano tinte "medie" fangose. Ordinati per luminosità (chiaro -> scuro).
+ * Extracts k colors from the area with k-means (k-means++ in OKLab space).
+ * Each returned color is a real pixel of the image (the closest to the centroid),
+ * which avoids muddy "average" tints. Sorted by lightness (light -> dark).
  */
 export function extractPalette(imageData, rect, k) {
   const s = samplePixels(imageData, rect);
@@ -135,7 +135,7 @@ export function extractPalette(imageData, rect, k) {
     if (!moved && iter > 0) break;
   }
 
-  // --- rappresentante reale più vicino a ciascun centroide ---
+  // --- closest real representative of each centroid ---
   const colors = [];
   for (let c = 0; c < k; c++) {
     let best = -1, bestD = Infinity;
@@ -160,15 +160,15 @@ export function extractPalette(imageData, rect, k) {
 const labDist = (p, q) => Math.hypot(p.L - q.L, p.a - q.a, p.bb - q.bb);
 
 /**
- * Ordina i colori in modo che ognuno sia il più simile possibile al successivo
- * (percorso aperto di lunghezza minima in OKLab: vicino più prossimo + 2-opt),
- * poi orienta la sequenza dal chiaro allo scuro.
+ * Orders the colors so that each is as similar as possible to the next
+ * (minimum-length open path in OKLab: nearest neighbour + 2-opt),
+ * then orients the sequence from light to dark.
  */
 export function gradientOrder(colors) {
   const n = colors.length;
   if (n < 3) return [...colors].sort((p, q) => q.L - p.L);
 
-  // nearest neighbour a partire dal colore più chiaro
+  // nearest neighbour starting from the lightest color
   const rest = [...colors].sort((p, q) => q.L - p.L);
   const path = [rest.shift()];
   while (rest.length) {
@@ -178,14 +178,14 @@ export function gradientOrder(colors) {
     path.push(rest.splice(bi, 1)[0]);
   }
 
-  // 2-opt su percorso aperto (gli estremi possono cambiare)
+  // 2-opt on an open path (the endpoints may change)
   const d = (i, j) => (i < 0 || j >= n ? 0 : labDist(path[i], path[j]));
   let improved = true;
   for (let guard = 0; improved && guard < 100; guard++) {
     improved = false;
     for (let i = 0; i < n - 1; i++) {
       for (let j = i + 1; j < n; j++) {
-        // inverte path[i..j]
+        // reverse path[i..j]
         const before = d(i - 1, i) + d(j, j + 1);
         const after = d(i - 1, j) + d(i, j + 1);
         if (after < before - 1e-9) {
@@ -217,9 +217,9 @@ export function oklabToRgb(L, a, b) {
 }
 
 /**
- * Colore medio dell'area, calcolato in OKLab (percettivamente uniforme):
- * una media sui valori sRGB grezzi verrebbe più scura e spenta.
- * È una media vera, quindi può non coincidere con nessun pixel dell'immagine.
+ * Average color of the area, computed in OKLab (perceptually uniform):
+ * an average of raw sRGB values would come out darker and duller.
+ * It is a true average, so it may not match any pixel of the image.
  */
 export function averageColor(imageData, rect) {
   const s = samplePixels(imageData, rect);
@@ -236,7 +236,7 @@ export function averageColor(imageData, rect) {
 }
 
 // ---------------------------------------------------------------------------
-// Regolazioni (righe della griglia di composizione), calcolate in OKLCH.
+// Adjustments (rows of the composition grid), computed in OKLCH.
 
 function oklabToLinear(L, a, b) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -252,8 +252,8 @@ function oklabToLinear(L, a, b) {
 const inGamut = (rgb) => rgb.every((v) => v >= -1e-4 && v <= 1 + 1e-4);
 
 /**
- * OKLCH -> sRGB. Se il colore esce dalla gamma sRGB riduce il croma (a parità di
- * luminosità e tonalità) invece di tagliare i canali, che sposterebbe la tinta.
+ * OKLCH -> sRGB. If the color falls outside the sRGB gamut, reduces chroma (keeping
+ * lightness and hue) instead of clipping the channels, which would shift the hue.
  */
 export function lchToRgb(L, C, h) {
   L = Math.min(1, Math.max(0, L));
@@ -272,20 +272,20 @@ export function lchToRgb(L, C, h) {
 }
 
 export const ADJUSTMENTS = [
-  { key: 'brightness', label: 'Luminosità', min: -100, max: 100 },
-  { key: 'contrast', label: 'Contrasto', min: -100, max: 100 },
-  { key: 'saturation', label: 'Saturazione', min: -100, max: 100 },
-  { key: 'hue', label: 'Tonalità', min: -180, max: 180, unit: '°' },
-  { key: 'temperature', label: 'Temperatura', min: -100, max: 100, hint: 'freddo ↔ caldo' },
-  { key: 'tint', label: 'Tinta', min: -100, max: 100, hint: 'verde ↔ magenta' },
+  { key: 'brightness', label: 'Brightness', min: -100, max: 100 },
+  { key: 'contrast', label: 'Contrast', min: -100, max: 100 },
+  { key: 'saturation', label: 'Saturation', min: -100, max: 100 },
+  { key: 'hue', label: 'Hue', min: -180, max: 180, unit: '°' },
+  { key: 'temperature', label: 'Temperature', min: -100, max: 100, hint: 'cool ↔ warm' },
+  { key: 'tint', label: 'Tint', min: -100, max: 100, hint: 'green ↔ magenta' },
 ];
 
 export const defaultAdj = () => Object.fromEntries(ADJUSTMENTS.map((a) => [a.key, 0]));
 
 /**
- * Applica le regolazioni di una riga a un colore (che ha L, a, bb in OKLab).
- * pivotL è la luminosità media della riga base: il contrasto allarga o
- * stringe le luminosità attorno a quel valore.
+ * Applies a row's adjustments to a color (which has L, a, bb in OKLab).
+ * pivotL is the average lightness of the base row: contrast spreads or
+ * narrows lightness around that value.
  */
 export function adjustColor(c, adj, pivotL = 0.5) {
   let L = c.L;
@@ -307,16 +307,16 @@ export function adjustColor(c, adj, pivotL = 0.5) {
 }
 
 // ---------------------------------------------------------------------------
-// Palette libere (create da zero, senza immagine): toni e armonie, in OKLCH.
+// Free palettes (created from scratch, without an image): tones and harmonies, in OKLCH.
 
-/** Colore completo (r, g, b, hex, L, a, bb) da un HEX #rrggbb. */
+/** Full color (r, g, b, hex, L, a, bb) from a HEX #rrggbb. */
 export function colorFromHex(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const [L, a, bb] = rgbToOklab(r, g, b);
   return { r, g, b, hex: rgbToHex(r, g, b), L, a, bb };
 }
 
-/** Normalizza un codice colore ("#abc", "AABBCC", "#aabbcc") in #rrggbb minuscolo, o null. */
+/** Normalizes a color code ("#abc", "AABBCC", "#aabbcc") to lowercase #rrggbb, or null. */
 export function normalizeHex(s) {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(s).trim());
   if (!m) return null;
@@ -324,10 +324,10 @@ export function normalizeHex(s) {
   return '#' + h.toLowerCase();
 }
 
-/** Tutti i codici HEX trovati in un testo (separati da spazi, virgole, a capo…). */
+/** All HEX codes found in a text (separated by spaces, commas, line breaks…). */
 export function parseHexList(text) {
   const out = [];
-  // senza "#" solo codici a 6 cifre, così parole come "add" non diventano colori
+  // without "#" only 6-digit codes, so words like "add" don't become colors
   for (const m of String(text).matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b|\b([0-9a-f]{6})\b/gi)) {
     const hex = normalizeHex(m[1] ?? m[2]);
     if (hex) out.push(hex);
@@ -339,9 +339,9 @@ const TONE_LMAX = 0.96;
 const TONE_LMIN = 0.26;
 
 /**
- * Scala di n toni di un colore, dal più chiaro al più scuro, con la stessa tonalità.
- * Il colore base è sempre uno dei toni (esatto), nella posizione che gli spetta per
- * luminosità; verso gli estremi il croma si riduce, come nelle scale dei design system.
+ * Scale of n tones of a color, from lightest to darkest, with the same hue.
+ * The base color is always one of the tones (exact), at the position its lightness
+ * calls for; towards the extremes chroma decreases, as in design-system scales.
  */
 export function toneScale(hex, n) {
   const base = colorFromHex(hex);
@@ -360,11 +360,11 @@ export function toneScale(hex, n) {
     }
     let L, C;
     if (i < k) {
-      const t = (k - i) / k; // 1 = il più chiaro
+      const t = (k - i) / k; // 1 = the lightest
       L = L0 + (lMax - L0) * t;
       C = C0 * (1 - 0.72 * t);
     } else {
-      const t = (i - k) / (n - 1 - k); // 1 = il più scuro
+      const t = (i - k) / (n - 1 - k); // 1 = the darkest
       L = L0 + (lMin - L0) * t;
       C = C0 * (1 - 0.35 * t);
     }
@@ -374,14 +374,14 @@ export function toneScale(hex, n) {
 }
 
 const TAU = Math.PI * 2;
-const GOLDEN = 0.381966 * TAU; // angolo aureo: tonalità ben distribuite
+const GOLDEN = 0.381966 * TAU; // golden angle: well-distributed hues
 
-/** Colore "piacevole" casuale: luminosità e croma in un intervallo medio. */
+/** Random "pleasant" color: lightness and chroma in a medium range. */
 export function randomHex(rand = Math.random) {
   return lchToRgb(0.5 + rand() * 0.32, 0.07 + rand() * 0.11, rand() * TAU).hex;
 }
 
-/** Colore successivo a quelli dati: stessa luminosità e croma dell'ultimo, tonalità spostata dell'angolo aureo. */
+/** Color following the given ones: same lightness and chroma as the last, hue shifted by the golden angle. */
 export function nextHex(hexes) {
   if (!hexes.length) return randomHex();
   const c = colorFromHex(hexes[hexes.length - 1]);
@@ -391,18 +391,18 @@ export function nextHex(hexes) {
 }
 
 export const HARMONIES = [
-  { id: 'random', label: 'Casuale', count: true, base: false },
-  { id: 'analogous', label: 'Analoghi', count: true, base: true },
-  { id: 'monochrome', label: 'Monocromatica', count: true, base: true },
-  { id: 'complementary', label: 'Complementari', base: true, n: 2 },
-  { id: 'split', label: 'Complementari divisi', base: true, n: 3 },
-  { id: 'triad', label: 'Triade', base: true, n: 3 },
-  { id: 'tetrad', label: 'Tetrade', base: true, n: 4 },
+  { id: 'random', label: 'Random', count: true, base: false },
+  { id: 'analogous', label: 'Analogous', count: true, base: true },
+  { id: 'monochrome', label: 'Monochromatic', count: true, base: true },
+  { id: 'complementary', label: 'Complementary', base: true, n: 2 },
+  { id: 'split', label: 'Split complementary', base: true, n: 3 },
+  { id: 'triad', label: 'Triad', base: true, n: 3 },
+  { id: 'tetrad', label: 'Tetrad', base: true, n: 4 },
 ];
 
 /**
- * Colori di un'armonia a partire da un colore base (rotazioni della tonalità in OKLCH,
- * a parità di luminosità e croma). Il primo colore è sempre il base, tranne in "Casuale".
+ * Colors of a harmony starting from a base color (hue rotations in OKLCH,
+ * keeping lightness and chroma). The first color is always the base, except in "Random".
  */
 export function harmony(id, baseHex, count = 5, rand = Math.random) {
   if (id === 'random') {
@@ -415,13 +415,13 @@ export function harmony(id, baseHex, count = 5, rand = Math.random) {
   const rot = (...ds) => [baseHex, ...ds.map((d) => lchToRgb(L, C, h + deg(d)).hex)];
   switch (id) {
     case 'analogous': {
-      // a ventaglio attorno al base: 0, +30, -30, +60, -60…
+      // fanned around the base: 0, +30, -30, +60, -60…
       const ds = [];
       for (let i = 1; ds.length < count - 1; i++) ds.push(Math.ceil(i / 2) * 30 * (i % 2 ? 1 : -1));
       return rot(...ds);
     }
     case 'monochrome': {
-      // stessa tonalità, luminosità distribuite attorno al base
+      // same hue, lightness spread around the base
       const out = [baseHex];
       for (let i = 1; out.length < count; i++) {
         const step = Math.ceil(i / 2) * (0.6 / count) * (i % 2 ? 1 : -1);

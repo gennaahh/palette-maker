@@ -1,4 +1,4 @@
-// Esportazione della palette o della composizione attiva in CSS (variabili custom) e JSON.
+// Export of the active palette or composition as CSS (custom properties), JSON and PNG.
 import { ADJUSTMENTS } from './color.js';
 import { app } from './state.svelte.js';
 
@@ -15,7 +15,7 @@ export function slug(s, fallback = 'palette') {
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
-/** Componenti OKLCH di un colore con L, a, bb (OKLab). */
+/** OKLCH components of a color with L, a, bb (OKLab). */
 function oklch(c) {
   const C = Math.hypot(c.a, c.bb);
   let h = (Math.atan2(c.bb, c.a) * 180) / Math.PI;
@@ -44,7 +44,7 @@ function cssColor(c, format) {
   return c.hex.toLowerCase();
 }
 
-/** Dati della palette attiva: aree in ordine, colori dal più chiaro al più scuro. */
+/** Active palette data: areas in order, colors from lightest to darkest. */
 function paletteData() {
   return app.columns.map((col, i) => ({ index: i + 1, col }));
 }
@@ -55,7 +55,7 @@ export function buildCss({ prefix, format, avg }) {
   const source = free ? '' : app.imageTab ? ` · ${app.imageTab.name}` : '';
   const lines = [`/* ${app.palette?.name ?? 'Palette'}${source} — Palette Maker */`, ':root {'];
   for (const { index, col } of paletteData()) {
-    lines.push(free ? `  /* colore ${index}: ${col.area.color} */` : `  /* area ${index} */`);
+    lines.push(free ? `  /* color ${index}: ${col.area.color} */` : `  /* area ${index} */`);
     col.colors.forEach((c, j) => lines.push(`  --${p}-${index}-${j + 1}: ${cssColor(c, format)};`));
     if (avg) lines.push(`  --${p}-${index}-${free ? 'base' : 'avg'}: ${cssColor(col.avg, format)};`);
   }
@@ -68,7 +68,7 @@ const jsonColor = (c) => ({ hex: c.hex.toUpperCase(), rgb: c.r == null ? fromHex
 export function buildJson({ prefix, avg }) {
   const color = jsonColor;
   if (app.isFree) {
-    // palette libera: per ogni colore base la sua scala di toni
+    // free palette: for each base color its tone scale
     const data = {
       name: app.palette?.name ?? 'Palette',
       id: slug(prefix),
@@ -111,13 +111,13 @@ export function downloadText(text, name, type) {
 }
 
 // ---------------------------------------------------------------------------
-// composizione: riga Base (colori selezionati) + una riga per ogni variante
+// composition: Base row (selected colors) + one row per variant
 
-/** Righe della composizione attiva con un nome di variabile unico per ognuna. */
+/** Rows of the active composition, each with a unique variable name. */
 function compositionRows() {
   const used = new Set();
   const key = (name) => {
-    const base = slug(name, 'riga');
+    const base = slug(name, 'row');
     let k = base;
     for (let i = 2; used.has(k); i++) k = `${base}-${i}`;
     used.add(k);
@@ -130,8 +130,8 @@ function compositionRows() {
 }
 
 export function buildCompositionCss({ prefix, format }) {
-  const p = slug(prefix, 'composizione');
-  const lines = [`/* ${app.composition?.name ?? 'Composizione'} — Palette Maker */`, ':root {'];
+  const p = slug(prefix, 'composition');
+  const lines = [`/* ${app.composition?.name ?? 'Composition'} — Palette Maker */`, ':root {'];
   for (const row of compositionRows()) {
     lines.push(`  /* ${row.name.replace(/\*\//g, '')} */`);
     row.colors.forEach((c, j) => lines.push(`  --${p}-${row.key}-${j + 1}: ${cssColor(c, format)};`));
@@ -142,8 +142,8 @@ export function buildCompositionCss({ prefix, format }) {
 
 export function buildCompositionJson({ prefix }) {
   const data = {
-    name: app.composition?.name ?? 'Composizione',
-    id: slug(prefix, 'composizione'),
+    name: app.composition?.name ?? 'Composition',
+    id: slug(prefix, 'composition'),
     colors: app.picks.length,
     rows: compositionRows().map((row) => ({
       name: row.name,
@@ -157,16 +157,16 @@ export function buildCompositionJson({ prefix }) {
 }
 
 // ---------------------------------------------------------------------------
-// PNG: la griglia disegnata su un canvas, a risoluzione doppia
+// PNG: the grid drawn on a canvas, at double resolution
 
 export const BACKGROUNDS = [
-  { id: 'none', label: 'Trasparente', fill: null, text: '#8a8f98' },
-  { id: 'light', label: 'Chiaro', fill: '#ffffff', text: '#5b616b' },
-  { id: 'dark', label: 'Scuro', fill: '#17181c', text: '#a3a8b2' },
+  { id: 'none', label: 'Transparent', fill: null, text: '#8a8f98' },
+  { id: 'light', label: 'Light', fill: '#ffffff', text: '#5b616b' },
+  { id: 'dark', label: 'Dark', fill: '#17181c', text: '#a3a8b2' },
 ];
 
 const SCALE = 2;
-const CW = 120; // larghezza di una colonna
+const CW = 120; // column width
 const PAD = 24;
 const RADIUS = 10;
 const MONO = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
@@ -187,7 +187,7 @@ function newCanvas(w, h, bg) {
   return { c, g };
 }
 
-/** Disegna una cella; caption: testo piccolo sopra l'HEX (es. "MEDIA"). */
+/** Draws a cell; caption: small text above the HEX (e.g. "AVERAGE"). */
 function cell(g, x, y, w, h, color, labels, caption) {
   g.fillStyle = color.hex;
   g.fillRect(x, y, w, h);
@@ -202,7 +202,7 @@ function cell(g, x, y, w, h, color, labels, caption) {
   }
 }
 
-/** Ritaglio arrotondato attorno a un blocco di celle. */
+/** Rounded clip around a block of cells. */
 function withRound(g, x, y, w, h, fn) {
   g.save();
   g.beginPath();
@@ -227,7 +227,7 @@ function renderPaletteCanvas({ avg, labels, bg }) {
   if (avg) {
     const y = PAD + rows * CH + 10;
     withRound(g, PAD, y, gridW, avgH, () => {
-      const caption = app.isFree ? 'BASE' : 'MEDIA';
+      const caption = app.isFree ? 'BASE' : 'AVERAGE';
       cols.forEach((col, i) => cell(g, PAD + i * CW, y, CW, avgH, col.avg, labels, caption));
     });
   }
@@ -260,7 +260,7 @@ function renderCompositionCanvas({ labels, bg }) {
   return c;
 }
 
-/** Canvas della palette o della composizione attiva. */
+/** Canvas of the active palette or composition. */
 export function renderPng(source, { avg = true, labels = true, background = 'none' } = {}) {
   const bg = BACKGROUNDS.find((b) => b.id === background) ?? BACKGROUNDS[0];
   return source === 'palette' ? renderPaletteCanvas({ avg, labels, bg }) : renderCompositionCanvas({ labels, bg });
@@ -277,4 +277,4 @@ export function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const canvasBlob = (canvas) => new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG non generato'))), 'image/png'));
+export const canvasBlob = (canvas) => new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG not generated'))), 'image/png'));

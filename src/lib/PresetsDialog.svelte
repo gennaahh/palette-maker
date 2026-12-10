@@ -1,6 +1,6 @@
 <script>
-  // Finestra dei preset di composizione: salva le righe attuali, applica, rinomina,
-  // elimina, esporta/importa (anche più preset insieme, selezionando o trascinando file).
+  // Composition presets dialog: save the current rows, apply, rename,
+  // delete, export/import (several presets at once too, by selecting or dragging files).
   import { app } from './state.svelte.js';
   import { presets } from './presets.svelte.js';
   import { adjustColor, ADJUSTMENTS } from './color.js';
@@ -13,13 +13,13 @@
   let editName = $state('');
   let dragOver = $state(false);
 
-  const SHORT = { brightness: 'Lum', contrast: 'Contr', saturation: 'Sat', hue: 'Tono', temperature: 'Temp', tint: 'Tinta' };
+  const SHORT = { brightness: 'Bri', contrast: 'Con', saturation: 'Sat', hue: 'Hue', temperature: 'Temp', tint: 'Tint' };
   const summary = (adj) =>
     ADJUSTMENTS.filter((a) => adj[a.key])
       .map((a) => `${SHORT[a.key]} ${adj[a.key] > 0 ? '+' : '−'}${Math.abs(adj[a.key])}${a.unit ?? ''}`)
-      .join(' · ') || 'nessuna modifica';
+      .join(' · ') || 'no changes';
 
-  // anteprima: le righe del preset applicate ai colori selezionati (max 8)
+  // preview: the preset rows applied to the selected colors (max 8)
   const previewPicks = $derived(app.picks.slice(0, 8));
   const preview = (row) => previewPicks.map((p) => adjustColor(p, row.adj, app.pivotL).hex);
 
@@ -38,7 +38,7 @@
   }
 
   function remove(ids) {
-    const msg = ids.length === 1 ? `Eliminare il preset «${presets.list.find((p) => p.id === ids[0])?.name}»?` : `Eliminare ${ids.length} preset?`;
+    const msg = ids.length === 1 ? `Delete the preset “${presets.list.find((p) => p.id === ids[0])?.name}”?` : `Delete ${ids.length} presets?`;
     if (!confirm(msg)) return;
     presets.remove(ids);
     selected = selected.filter((id) => !ids.includes(id));
@@ -46,7 +46,7 @@
 
   function apply(id, mode) {
     if (mode === 'replace' && app.adjRows.length) {
-      if (!confirm(`Sostituire le ${app.adjRows.length} righe attuali della composizione?`)) return;
+      if (!confirm(`Replace the ${app.adjRows.length} current rows of the composition?`)) return;
     }
     presets.apply(id, mode);
     presets.open = false;
@@ -83,38 +83,38 @@
 >
   <div class="inner">
     <header>
-      <h2>Preset di composizione</h2>
-      <button class="icon ghost" aria-label="Chiudi" onclick={() => (presets.open = false)}>×</button>
+      <h2>Composition presets</h2>
+      <button class="icon ghost" aria-label="Close" onclick={() => (presets.open = false)}>×</button>
     </header>
-    <p class="lead">Un preset contiene le righe di regolazione (nomi e valori), non i colori: si applica a qualsiasi selezione, in qualsiasi progetto.</p>
+    <p class="lead">A preset holds the adjustment rows (names and values), not the colors: it can be applied to any selection, in any project.</p>
 
     <form class="save" onsubmit={(e) => { e.preventDefault(); save(); }}>
       <input
         bind:value={newName}
-        placeholder={app.adjRows.length ? `Preset ${presets.list.length + 1}` : 'Aggiungi prima delle righe alla composizione'}
+        placeholder={app.adjRows.length ? `Preset ${presets.list.length + 1}` : 'Add some rows to the composition first'}
         disabled={!app.adjRows.length}
-        aria-label="Nome del nuovo preset"
+        aria-label="New preset name"
       />
       <button class="small primary" type="submit" disabled={!app.adjRows.length}>
-        Salva le {app.adjRows.length || ''} righe attuali
+        Save the {app.adjRows.length || ''} current rows
       </button>
     </form>
 
     <div class="bulk">
       <label class="check">
         <input type="checkbox" checked={allSelected} indeterminate={selected.length > 0 && !allSelected} disabled={!presets.list.length} onchange={() => (selected = allSelected ? [] : presets.list.map((p) => p.id))} />
-        {selected.length ? `${selected.length} selezionati` : 'Seleziona'}
+        {selected.length ? `${selected.length} selected` : 'Select'}
       </label>
       <div class="spacer"></div>
-      <button class="small ghost" disabled={!selected.length} onclick={() => presets.exportPresets(selected)}>Esporta</button>
-      <button class="small ghost danger" disabled={!selected.length} onclick={() => remove(selected)}>Elimina</button>
-      <button class="small" onclick={() => fileInput.click()}>Importa…</button>
+      <button class="small ghost" disabled={!selected.length} onclick={() => presets.exportPresets(selected)}>Export</button>
+      <button class="small ghost danger" disabled={!selected.length} onclick={() => remove(selected)}>Delete</button>
+      <button class="small" onclick={() => fileInput.click()}>Import…</button>
     </div>
 
     <ul class="list">
       {#each presets.list as p (p.id)}
         <li class:checked={selected.includes(p.id)}>
-          <input type="checkbox" checked={selected.includes(p.id)} onchange={() => (selected = selected.includes(p.id) ? selected.filter((x) => x !== p.id) : [...selected, p.id])} aria-label="Seleziona {p.name}" />
+          <input type="checkbox" checked={selected.includes(p.id)} onchange={() => (selected = selected.includes(p.id) ? selected.filter((x) => x !== p.id) : [...selected, p.id])} aria-label="Select {p.name}" />
           <div class="body">
             <div class="top">
               {#if editingId === p.id}
@@ -132,11 +132,11 @@
               {:else}
                 <span class="name">{p.name}</span>
               {/if}
-              <span class="muted">{p.rows.length} {p.rows.length === 1 ? 'riga' : 'righe'}</span>
+              <span class="muted">{p.rows.length} {p.rows.length === 1 ? 'row' : 'rows'}</span>
               <div class="spacer"></div>
-              <button class="icon ghost" title="Rinomina" aria-label="Rinomina {p.name}" onclick={() => { editingId = p.id; editName = p.name; }}>✎</button>
-              <button class="icon ghost" title="Esporta" aria-label="Esporta {p.name}" onclick={() => presets.exportPresets([p.id])}>⤓</button>
-              <button class="icon ghost danger" title="Elimina" aria-label="Elimina {p.name}" onclick={() => remove([p.id])}
+              <button class="icon ghost" title="Rename" aria-label="Rename {p.name}" onclick={() => { editingId = p.id; editName = p.name; }}>✎</button>
+              <button class="icon ghost" title="Export" aria-label="Export {p.name}" onclick={() => presets.exportPresets([p.id])}>⤓</button>
+              <button class="icon ghost danger" title="Delete" aria-label="Delete {p.name}" onclick={() => remove([p.id])}
                 ><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
                   ><path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5" /></svg
                 ></button
@@ -154,18 +154,18 @@
               {/each}
             </div>
             <div class="apply">
-              <button class="small" onclick={() => apply(p.id, 'replace')} title="Sostituisce le righe della composizione">Applica</button>
-              <button class="small ghost" onclick={() => apply(p.id, 'append')} title="Aggiunge le righe in fondo a quelle esistenti">Aggiungi alle righe</button>
+              <button class="small" onclick={() => apply(p.id, 'replace')} title="Replaces the composition's rows">Apply</button>
+              <button class="small ghost" onclick={() => apply(p.id, 'append')} title="Appends the rows after the existing ones">Add to rows</button>
             </div>
           </div>
         </li>
       {:else}
-        <li class="empty">Nessun preset salvato. Crea delle righe nella composizione e salvale qui, oppure importa un file di preset.</li>
+        <li class="empty">No saved presets. Create some rows in the composition and save them here, or import a presets file.</li>
       {/each}
     </ul>
 
-    <div class="drophint">Trascina qui file <b>.json</b> di preset per importarli</div>
-    {#if dragOver}<div class="dropzone">Rilascia per importare</div>{/if}
+    <div class="drophint">Drop preset <b>.json</b> files here to import them</div>
+    {#if dragOver}<div class="dropzone">Drop to import</div>{/if}
   </div>
 </dialog>
 

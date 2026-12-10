@@ -1,4 +1,4 @@
-// Notifica breve in basso a destra.
+// Short notification at the bottom right.
 class Toast {
   message = $state(null);
   #timer;

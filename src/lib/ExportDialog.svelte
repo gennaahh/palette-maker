@@ -1,6 +1,6 @@
 <script>
-  // Esporta la palette o la composizione attiva in CSS (variabili custom), JSON o PNG:
-  // anteprima, copia, download. source: 'palette' | 'composition'.
+  // Exports the active palette or composition as CSS (custom properties), JSON or PNG:
+  // preview, copy, download. source: 'palette' | 'composition'.
   import { app } from './state.svelte.js';
   import { toast } from './toast.svelte.js';
   import {
@@ -22,15 +22,15 @@
 
   let dialog;
   let kind = $state('css'); // 'css' | 'json' | 'png'
-  let labels = $state(true); // PNG: HEX e nomi delle righe
-  let background = $state('none'); // PNG: sfondo
+  let labels = $state(true); // PNG: HEX and row names
+  let background = $state('none'); // PNG: background
   let format = $state('hex');
   let avg = $state(true);
   let prefix = $state('');
 
   $effect(() => {
     if (open && !dialog.open) {
-      prefix = isPal ? slug(app.palette?.name ?? 'palette') : slug(app.composition?.name ?? 'composizione', 'composizione');
+      prefix = isPal ? slug(app.palette?.name ?? 'palette') : slug(app.composition?.name ?? 'composition', 'composition');
       avg = app.showAvg;
       labels = app.showHex;
       dialog.showModal();
@@ -46,27 +46,27 @@
     isPal ? app.columns.reduce((n, c) => n + c.colors.length + (avg ? 1 : 0), 0) : app.picks.length * (app.adjRows.length + 1)
   );
 
-  // PNG: il canvas si ridisegna a ogni cambio di opzione; l'anteprima è il suo data URL
+  // PNG: the canvas is redrawn on every option change; the preview is its data URL
   const png = $derived(open && kind === 'png' ? renderPng(source, { avg, labels, background }) : null);
   const pngUrl = $derived(png ? png.toDataURL('image/png') : '');
-  const fileName = $derived(`${slug(prefix, isPal ? 'palette' : 'composizione')}.${kind}`);
+  const fileName = $derived(`${slug(prefix, isPal ? 'palette' : 'composition')}.${kind}`);
 
   async function copy() {
     if (kind === 'png') {
       try {
         const blob = await canvasBlob(png);
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        toast.show('Immagine copiata');
+        toast.show('Image copied');
       } catch {
-        toast.show('Copia dell\'immagine non supportata: usa "Scarica"');
+        toast.show('Copying images is not supported: use "Download"');
       }
       return;
     }
     try {
       await navigator.clipboard.writeText(text);
-      toast.show(kind === 'css' ? 'CSS copiato' : 'JSON copiato');
+      toast.show(kind === 'css' ? 'CSS copied' : 'JSON copied');
     } catch {
-      toast.show('Copia non riuscita: usa "Scarica"');
+      toast.show('Copy failed: use "Download"');
     }
   }
 
@@ -74,7 +74,7 @@
     const name = fileName;
     if (kind === 'png') downloadBlob(await canvasBlob(png), name);
     else downloadText(text, name, kind === 'css' ? 'text/css' : 'application/json');
-    toast.show(`Scaricato ${name}`);
+    toast.show(`Downloaded ${name}`);
   }
 </script>
 
@@ -83,83 +83,83 @@
 <dialog bind:this={dialog} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
   <div class="inner">
     <header>
-      <h2>{isPal ? 'Esporta palette' : 'Esporta composizione'}</h2>
-      <button class="icon ghost" aria-label="Chiudi" onclick={() => (open = false)}>×</button>
+      <h2>{isPal ? 'Export palette' : 'Export composition'}</h2>
+      <button class="icon ghost" aria-label="Close" onclick={() => (open = false)}>×</button>
     </header>
     <p class="lead">
       {#if isPal}
         {#if app.isFree}
-          <b>{app.palette?.name}</b> — {app.columns.length} {app.columns.length === 1 ? 'colore base' : 'colori base'}, {nColors} colori
+          <b>{app.palette?.name}</b> — {app.columns.length} {app.columns.length === 1 ? 'base color' : 'base colors'}, {nColors} colors
         {:else}
           <b>{app.palette?.name}</b>{#if app.imageTab}&nbsp;· {app.imageTab.name}{/if} — {app.columns.length}
-          {app.columns.length === 1 ? 'area' : 'aree'}, {nColors} colori
+          {app.columns.length === 1 ? 'area' : 'areas'}, {nColors} colors
         {/if}
       {:else}
-        <b>{app.composition?.name}</b> — {app.picks.length} {app.picks.length === 1 ? 'colore' : 'colori'} ×
-        {app.adjRows.length + 1} {app.adjRows.length ? 'righe' : 'riga'}, {nColors} colori
+        <b>{app.composition?.name}</b> — {app.picks.length} {app.picks.length === 1 ? 'color' : 'colors'} ×
+        {app.adjRows.length + 1} {app.adjRows.length ? 'rows' : 'row'}, {nColors} colors
       {/if}
     </p>
 
     <div class="opts">
-      <div class="seg" role="radiogroup" aria-label="Formato del file">
+      <div class="seg" role="radiogroup" aria-label="File format">
         <button role="radio" aria-checked={kind === 'css'} class:active={kind === 'css'} onclick={() => (kind = 'css')}>CSS</button>
         <button role="radio" aria-checked={kind === 'json'} class:active={kind === 'json'} onclick={() => (kind = 'json')}>JSON</button>
         <button role="radio" aria-checked={kind === 'png'} class:active={kind === 'png'} onclick={() => (kind = 'png')}>PNG</button>
       </div>
       {#if kind === 'png'}
-        <div class="seg" role="radiogroup" aria-label="Sfondo">
+        <div class="seg" role="radiogroup" aria-label="Background">
           {#each BACKGROUNDS as b}
             <button role="radio" aria-checked={background === b.id} class:active={background === b.id} onclick={() => (background = b.id)}>{b.label}</button>
           {/each}
         </div>
-        <label class="check"><input type="checkbox" bind:checked={labels} /> {isPal ? 'HEX' : 'HEX e nomi'}</label>
+        <label class="check"><input type="checkbox" bind:checked={labels} /> {isPal ? 'HEX' : 'HEX and names'}</label>
       {/if}
       {#if kind === 'css'}
-        <div class="seg" role="radiogroup" aria-label="Formato dei colori">
+        <div class="seg" role="radiogroup" aria-label="Color format">
           {#each FORMATS as f}
             <button role="radio" aria-checked={format === f.id} class:active={format === f.id} onclick={() => (format = f.id)}>{f.label}</button>
           {/each}
         </div>
       {/if}
       <label class="field">
-        <span>{kind === 'css' ? 'Prefisso' : kind === 'json' ? 'Id' : 'Nome file'}</span>
-        <input bind:value={prefix} spellcheck="false" aria-label={kind === 'png' ? 'Nome del file' : 'Prefisso delle variabili'} />
+        <span>{kind === 'css' ? 'Prefix' : kind === 'json' ? 'Id' : 'File name'}</span>
+        <input bind:value={prefix} spellcheck="false" aria-label={kind === 'png' ? 'File name' : 'Variable prefix'} />
       </label>
       {#if isPal}
-        <label class="check"><input type="checkbox" bind:checked={avg} /> {app.isFree ? 'Colore base' : 'Colore medio'}</label>
+        <label class="check"><input type="checkbox" bind:checked={avg} /> {app.isFree ? 'Base color' : 'Average color'}</label>
       {/if}
     </div>
     {#if kind === 'png'}
       <p class="hint">
-        La griglia così come appare{isPal ? '' : ', con la riga Base e le varianti'}, a risoluzione doppia ({png?.width} × {png?.height} px).
+        The grid as it appears{isPal ? '' : ', with the Base row and the variants'}, at double resolution ({png?.width} × {png?.height} px).
       </p>
     {:else if !isPal}
       {#if kind === 'css'}
-        <p class="hint">Variabili <code>--{slug(prefix, 'composizione')}-<i>riga</i>-<i>n</i></code>: <i>riga</i> è "base" o il nome della variante, <i>n</i> la colonna.</p>
+        <p class="hint">Variables <code>--{slug(prefix, 'composition')}-<i>row</i>-<i>n</i></code>: <i>row</i> is "base" or the variant name, <i>n</i> the column.</p>
       {:else}
-        <p class="hint">Per ogni riga (Base e varianti): nome, regolazioni applicate e colori in HEX, RGB e OKLCH, nell'ordine delle colonne.</p>
+        <p class="hint">For each row (Base and variants): name, applied adjustments and colors in HEX, RGB and OKLCH, in column order.</p>
       {/if}
     {:else if kind === 'css'}
       {#if app.isFree}
-        <p class="hint">Variabili <code>--{slug(prefix)}-<i>colore</i>-<i>n</i></code>, dal tono più chiaro (1) al più scuro{avg ? `, più --${slug(prefix)}-<colore>-base` : ''}.</p>
+        <p class="hint">Variables <code>--{slug(prefix)}-<i>color</i>-<i>n</i></code>, from the lightest tone (1) to the darkest{avg ? `, plus --${slug(prefix)}-<color>-base` : ''}.</p>
       {:else}
-        <p class="hint">Variabili <code>--{slug(prefix)}-<i>area</i>-<i>n</i></code>, dal colore più chiaro (1) al più scuro{avg ? `, più --${slug(prefix)}-<area>-avg` : ''}.</p>
+        <p class="hint">Variables <code>--{slug(prefix)}-<i>area</i>-<i>n</i></code>, from the lightest color (1) to the darkest{avg ? `, plus --${slug(prefix)}-<area>-avg` : ''}.</p>
       {/if}
     {:else if app.isFree}
-      <p class="hint">Per ogni colore base{avg ? ' il colore stesso e' : ''} la sua scala di toni, dal più chiaro al più scuro, in HEX, RGB e OKLCH.</p>
+      <p class="hint">For each base color{avg ? ' the color itself and' : ''} its tone scale, from lightest to darkest, in HEX, RGB and OKLCH.</p>
     {:else}
-      <p class="hint">Per ogni area: posizione sull'immagine, colori in HEX, RGB e OKLCH con la quota dell'area che occupano (%){avg ? ', colore medio' : ''}.</p>
+      <p class="hint">For each area: position on the image, colors in HEX, RGB and OKLCH with the share of the area they cover (%){avg ? ', average color' : ''}.</p>
     {/if}
 
     {#if kind === 'png'}
-      <div class="preview"><img src={pngUrl} width={png ? png.width / 2 : undefined} alt="Anteprima dell'immagine esportata" /></div>
+      <div class="preview"><img src={pngUrl} width={png ? png.width / 2 : undefined} alt="Preview of the exported image" /></div>
     {:else}
       <pre class="code">{text}</pre>
     {/if}
 
     <div class="actions">
-      <button onclick={copy}>Copia</button>
-      <button class="primary" onclick={download}>Scarica .{kind}</button>
+      <button onclick={copy}>Copy</button>
+      <button class="primary" onclick={download}>Download .{kind}</button>
     </div>
   </div>
 </dialog>
@@ -299,7 +299,7 @@
     background: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 16px 16px;
   }
   .preview img {
-    /* il PNG è a risoluzione doppia: in anteprima a metà, cioè a dimensione reale */
+    /* the PNG is at double resolution: previewed at half, i.e. actual size */
     max-width: 100%;
     height: auto;
   }

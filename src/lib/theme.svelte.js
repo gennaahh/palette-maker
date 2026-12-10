@@ -1,5 +1,5 @@
-// Tema dell'interfaccia: 'auto' segue il sistema operativo, oppure 'light' / 'dark'.
-// Su <html> data-theme contiene sempre il tema effettivo ('light' o 'dark').
+// UI theme: 'auto' follows the operating system, or 'light' / 'dark'.
+// On <html>, data-theme always holds the effective theme ('light' or 'dark').
 const KEY = 'palette-maker:theme';
 const MODES = ['auto', 'light', 'dark'];
 const media = window.matchMedia('(prefers-color-scheme: light)');
@@ -26,7 +26,7 @@ class Theme {
         try {
           localStorage.setItem(KEY, this.mode);
         } catch {
-          /* storage non disponibile */
+          /* storage unavailable */
         }
       });
     });

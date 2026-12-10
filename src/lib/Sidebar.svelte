@@ -1,6 +1,6 @@
 <script>
-  // Barra laterale con la lista dei progetti: apertura, rinomina, eliminazione,
-  // esportazione/importazione multipla (selezione o trascinamento file).
+  // Sidebar with the project list: open, rename, delete,
+  // bulk export/import (selection or file drag).
   import { app } from './state.svelte.js';
   import { projects } from './projects.svelte.js';
 
@@ -11,20 +11,20 @@
 
   const sel = $derived(projects.selected);
   const allSelected = $derived(projects.list.length > 0 && sel.length === projects.list.length);
-  // con quote enormi (GB) la barra resta comunque visibile
+  // with huge quotas (GB) the bar stays visible anyway
   const usagePct = $derived(projects.quota ? Math.min(100, Math.max(1, (projects.usage / projects.quota) * 100)) : 0);
 
-  const rtf = new Intl.RelativeTimeFormat('it', { numeric: 'auto' });
-  const dtf = new Intl.DateTimeFormat('it', { day: 'numeric', month: 'short', year: 'numeric' });
+  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  const dtf = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' });
   function when(ts) {
     const s = (ts - Date.now()) / 1000;
-    if (s > -45) return 'adesso';
+    if (s > -45) return 'just now';
     if (s > -3600) return rtf.format(Math.round(s / 60), 'minute');
     if (s > -86400) return rtf.format(Math.round(s / 3600), 'hour');
     if (s > -7 * 86400) return rtf.format(Math.round(s / 86400), 'day');
     return dtf.format(ts);
   }
-  // aggiorna le date relative ogni minuto
+  // refresh relative dates every minute
   let now = $state(Date.now());
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 60000);
@@ -33,8 +33,8 @@
 
   function size(b) {
     const units = [['GB', 1024 ** 3], ['MB', 1024 ** 2], ['KB', 1024]];
-    for (const [u, f] of units) if (b >= f) return `${(b / f).toLocaleString('it', { maximumFractionDigits: 1 })} ${u}`;
-    return `${b} byte`;
+    for (const [u, f] of units) if (b >= f) return `${(b / f).toLocaleString('en', { maximumFractionDigits: 1 })} ${u}`;
+    return `${b} bytes`;
   }
 
   function toggle(id) {
@@ -62,10 +62,10 @@
   }
 
   function remove(ids) {
-    const names = projects.list.filter((m) => ids.includes(m.id)).map((m) => `«${m.name}»`);
+    const names = projects.list.filter((m) => ids.includes(m.id)).map((m) => `“${m.name}”`);
     const msg =
-      ids.length === 1 ? `Eliminare il progetto ${names[0]}?` : `Eliminare ${ids.length} progetti?`;
-    if (confirm(`${msg}\nL'operazione non si può annullare: esportali prima se vuoi conservarli.`)) projects.remove(ids);
+      ids.length === 1 ? `Delete the project ${names[0]}?` : `Delete ${ids.length} projects?`;
+    if (confirm(`${msg}\nThis cannot be undone: export them first if you want to keep them.`)) projects.remove(ids);
   }
 
   async function importList(files) {
@@ -101,22 +101,22 @@
   ondrop={onDrop}
 >
   <div class="top">
-    <span class="title">Progetti</span>
+    <span class="title">Projects</span>
     <span class="muted">{projects.list.length}</span>
     <div class="spacer"></div>
-    <button class="small primary" onclick={() => { projects.newProject(); projects.open = false; }}>+ Nuovo</button>
-    <button class="icon ghost" title="Chiudi" aria-label="Chiudi la barra dei progetti" onclick={() => (projects.open = false)}>×</button>
+    <button class="small primary" onclick={() => { projects.newProject(); projects.open = false; }}>+ New</button>
+    <button class="icon ghost" title="Close" aria-label="Close the projects sidebar" onclick={() => (projects.open = false)}>×</button>
   </div>
 
   <div class="bulk">
-    <label class="check" title="Seleziona tutti">
+    <label class="check" title="Select all">
       <input type="checkbox" checked={allSelected} indeterminate={sel.length > 0 && !allSelected} disabled={!projects.list.length} onchange={toggleAll} />
-      {sel.length ? `${sel.length} selezionati` : 'Seleziona'}
+      {sel.length ? `${sel.length} selected` : 'Select'}
     </label>
     <div class="spacer"></div>
-    <button class="small ghost" disabled={!sel.length} onclick={() => projects.exportProjects(sel)} title="Esporta i progetti selezionati in un file .json">Esporta</button>
-    <button class="small ghost danger" disabled={!sel.length} onclick={() => remove(sel)}>Elimina</button>
-    <button class="small" onclick={() => fileInput.click()} title="Importa file .json esportati o immagini">Importa…</button>
+    <button class="small ghost" disabled={!sel.length} onclick={() => projects.exportProjects(sel)} title="Export the selected projects to a .json file">Export</button>
+    <button class="small ghost danger" disabled={!sel.length} onclick={() => remove(sel)}>Delete</button>
+    <button class="small" onclick={() => fileInput.click()} title="Import exported .json files or images">Import…</button>
   </div>
 
   <ul class="list">
@@ -124,13 +124,13 @@
       {@const current = m.id === app.projectId}
       {@const name = current ? app.projectName : m.name}
       <li class:current class:checked={sel.includes(m.id)}>
-        <input type="checkbox" checked={sel.includes(m.id)} onchange={() => toggle(m.id)} aria-label="Seleziona {name}" />
-        <button class="item" onclick={() => open(m.id)} title={current ? 'Progetto aperto' : 'Apri il progetto'}>
+        <input type="checkbox" checked={sel.includes(m.id)} onchange={() => toggle(m.id)} aria-label="Select {name}" />
+        <button class="item" onclick={() => open(m.id)} title={current ? 'Open project' : 'Open the project'}>
           <span class="thumb">
             {#if m.thumb}
               <img src={m.thumb} alt="" />
             {:else}
-              <span class="noimg">nessuna immagine</span>
+              <span class="noimg">no image</span>
             {/if}
           </span>
           <span class="info">
@@ -152,7 +152,7 @@
               <span class="name">{name}</span>
             {/if}
             <span class="meta">
-              {#if current}<b>aperto</b>{' · '}{/if}{[(now, when(m.updatedAt)), m.counts?.images > 1 && `${m.counts.images} immagini`, m.counts && `${m.counts.picks} ${m.counts.picks === 1 ? 'colore' : 'colori'}`].filter(Boolean).join(' · ')}
+              {#if current}<b>open</b>{' · '}{/if}{[(now, when(m.updatedAt)), m.counts?.images > 1 && `${m.counts.images} images`, m.counts && `${m.counts.picks} ${m.counts.picks === 1 ? 'color' : 'colors'}`].filter(Boolean).join(' · ')}
             </span>
             {#if m.hexes?.length}
               <span class="strip">
@@ -162,9 +162,9 @@
           </span>
         </button>
         <div class="actions">
-          <button class="icon ghost" title="Rinomina" aria-label="Rinomina {name}" onclick={() => startRename(m)}>✎</button>
-          <button class="icon ghost" title="Esporta" aria-label="Esporta {name}" onclick={() => projects.exportProjects([m.id])}>⤓</button>
-          <button class="icon ghost danger" title="Elimina" aria-label="Elimina {name}" onclick={() => remove([m.id])}
+          <button class="icon ghost" title="Rename" aria-label="Rename {name}" onclick={() => startRename(m)}>✎</button>
+          <button class="icon ghost" title="Export" aria-label="Export {name}" onclick={() => projects.exportProjects([m.id])}>⤓</button>
+          <button class="icon ghost danger" title="Delete" aria-label="Delete {name}" onclick={() => remove([m.id])}
             ><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
               ><path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5" /></svg
             ></button>
@@ -172,28 +172,28 @@
       </li>
     {:else}
       <li class="empty">
-        Nessun progetto salvato.<br />I progetti si salvano da soli appena carichi un'immagine o selezioni dei colori.
+        No saved projects.<br />Projects save themselves as soon as you load an image or select some colors.
       </li>
     {/each}
   </ul>
 
   <div class="foot">
-    <div class="drophint">Trascina qui file <b>.json</b> esportati o immagini per importarli</div>
+    <div class="drophint">Drop exported <b>.json</b> files or images here to import them</div>
     {#if !projects.available}
-      <div class="warn">Il browser non consente di salvare dati: i progetti non verranno conservati. Usa l'esportazione per tenerli.</div>
+      <div class="warn">The browser does not allow saving data: projects will not be kept. Use export to keep them.</div>
     {:else}
-      <div class="usage" class:full={projects.storageFull || usagePct > 90} title="Spazio occupato da Palette Maker nel browser (stima del browser)">
+      <div class="usage" class:full={projects.storageFull || usagePct > 90} title="Space used by Palette Maker in the browser (browser estimate)">
         {#if projects.quota}<div class="bar"><i style:width="{usagePct}%"></i></div>{/if}
-        <span>{size(projects.usage)} usati{#if projects.quota}{' '}su {size(projects.quota)} disponibili{/if}</span>
+        <span>{size(projects.usage)} used{#if projects.quota}{' '}of {size(projects.quota)} available{/if}</span>
       </div>
     {/if}
     {#if projects.storageFull}
-      <div class="warn">Spazio esaurito: le ultime modifiche non sono salvate. Esporta ed elimina qualche progetto.</div>
+      <div class="warn">Storage full: the latest changes are not saved. Export and delete some projects.</div>
     {/if}
   </div>
 
   {#if dragOver}
-    <div class="dropzone">Rilascia per importare</div>
+    <div class="dropzone">Drop to import</div>
   {/if}
 </aside>
 

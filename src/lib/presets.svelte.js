@@ -1,6 +1,6 @@
-// Preset di composizione: insiemi di righe di regolazione (nome + valori), senza colori,
-// riutilizzabili su qualsiasi selezione e progetto. Salvati nel localStorage (sono piccoli),
-// esportabili e importabili come file .json.
+// Composition presets: sets of adjustment rows (name + values), without colors,
+// reusable on any selection and project. Saved in localStorage (they are small),
+// exportable and importable as .json files.
 import { app, newProjectId } from './state.svelte.js';
 import { defaultAdj } from './color.js';
 import { toast } from './toast.svelte.js';
@@ -18,7 +18,7 @@ function sanitizeRows(rows) {
     .map((r) => {
       const adj = defaultAdj();
       for (const k in adj) if (isNum(r.adj[k])) adj[k] = Math.round(r.adj[k]);
-      return { name: String(r.name ?? 'Variante').slice(0, 80), adj };
+      return { name: String(r.name ?? 'Variant').slice(0, 80), adj };
     });
 }
 
@@ -45,42 +45,42 @@ function load() {
 
 class Presets {
   list = $state(load());
-  open = $state(false); // finestra dei preset aperta
+  open = $state(false); // presets dialog open
 
   #persist() {
     try {
       localStorage.setItem(KEY, JSON.stringify(this.list));
       return true;
     } catch {
-      toast.show('Impossibile salvare i preset nel browser', 4000);
+      toast.show('Unable to save presets in the browser', 4000);
       return false;
     }
   }
 
-  /** Salva le righe attuali della composizione come preset (sovrascrive se il nome esiste). */
+  /** Saves the composition's current rows as a preset (overwrites if the name exists). */
   saveCurrent(name) {
     name = name.trim() || `Preset ${this.list.length + 1}`;
     const rows = app.adjRows.map((r) => ({ name: r.name, adj: { ...r.adj } }));
     if (!rows.length) return false;
     const existing = this.list.find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (existing) {
-      if (!confirm(`Esiste già un preset «${existing.name}». Sovrascriverlo?`)) return false;
+      if (!confirm(`A preset named “${existing.name}” already exists. Overwrite it?`)) return false;
       this.list = this.list.map((p) => (p.id === existing.id ? { ...p, rows } : p));
     } else {
       this.list = [{ id: newProjectId(), name, createdAt: Date.now(), rows }, ...this.list];
     }
-    if (this.#persist()) toast.show(`Preset «${name}» salvato`);
+    if (this.#persist()) toast.show(`Preset “${name}” saved`);
     return true;
   }
 
-  /** Applica un preset alle righe della composizione: 'replace' o 'append'. */
+  /** Applies a preset to the composition rows: 'replace' or 'append'. */
   apply(id, mode = 'replace') {
     const preset = this.list.find((p) => p.id === id);
     if (!preset) return;
     const rows = preset.rows.map((r) => ({ id: app.newId(), name: r.name, adj: { ...r.adj } }));
     app.adjRows = mode === 'append' ? [...app.adjRows, ...rows] : rows;
     app.selectedRowId = rows[0]?.id ?? null;
-    toast.show(mode === 'append' ? `Aggiunte ${rows.length} righe da «${preset.name}»` : `Applicato «${preset.name}»`);
+    toast.show(mode === 'append' ? `Added ${rows.length} rows from “${preset.name}”` : `Applied “${preset.name}”`);
   }
 
   rename(id, name) {
@@ -107,7 +107,7 @@ class Presets {
         .replace(/^-|-$/g, '')
         .toLowerCase() || 'preset';
     const date = new Date().toISOString().slice(0, 10);
-    const name = presets.length === 1 ? `preset-${slug}.json` : `palette-maker-${presets.length}-preset-${date}.json`;
+    const name = presets.length === 1 ? `preset-${slug}.json` : `palette-maker-${presets.length}-presets-${date}.json`;
     const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
@@ -116,10 +116,10 @@ class Presets {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.show(presets.length === 1 ? 'Preset esportato' : `${presets.length} preset esportati`);
+    toast.show(presets.length === 1 ? 'Preset exported' : `${presets.length} presets exported`);
   }
 
-  /** Importa file di preset. I nomi già presenti ricevono un suffisso, nulla viene sovrascritto. */
+  /** Imports preset files. Names that already exist get a suffix; nothing is overwritten. */
   async importFiles(files) {
     let imported = 0, failed = 0;
     const added = [];
@@ -151,16 +151,16 @@ class Presets {
       this.#persist();
     }
     const parts = [];
-    if (imported) parts.push(imported === 1 ? '1 preset importato' : `${imported} preset importati`);
-    if (failed) parts.push(failed === 1 ? '1 file non valido' : `${failed} file non validi`);
-    toast.show(parts.join(' · ') || 'Nessun preset da importare', failed ? 5000 : 2200);
+    if (imported) parts.push(imported === 1 ? '1 preset imported' : `${imported} presets imported`);
+    if (failed) parts.push(failed === 1 ? '1 invalid file' : `${failed} invalid files`);
+    toast.show(parts.join(' · ') || 'No presets to import', failed ? 5000 : 2200);
     return imported;
   }
 }
 
 export const presets = new Presets();
 
-/** Legge il campo "format" di un file JSON, per capire se contiene progetti o preset. */
+/** Reads the "format" field of a JSON file, to tell whether it holds projects or presets. */
 export async function jsonFormat(file) {
   try {
     return JSON.parse(await file.text())?.format ?? null;

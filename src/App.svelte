@@ -19,8 +19,8 @@
   import { presets, jsonFormat, PRESET_FORMAT } from './lib/presets.svelte.js';
   import { onMount } from 'svelte';
 
-  const THEME_LABEL = { auto: 'Auto', light: 'Chiaro', dark: 'Scuro' };
-  const THEME_NEXT = { auto: 'chiaro', light: 'scuro', dark: 'automatico' };
+  const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+  const THEME_NEXT = { auto: 'light', light: 'dark', dark: 'automatic' };
 
   let dragOver = $state(false);
   let fileInput;
@@ -29,7 +29,7 @@
   let exportSource = $state('palette');
   let generateOpen = $state(false);
 
-  // riapre l'ultimo progetto e attiva il salvataggio automatico
+  // reopen the last project and enable autosave
   onMount(async () => {
     await projects.init();
     history.init();
@@ -38,28 +38,28 @@
 
   const showsImage = $derived(app.layout === 'full' || app.layout === 'select');
 
-  // layout e dimensioni delle sezioni restano salvati nel browser
+  // layout and section sizes stay saved in the browser
   $effect(() => {
     JSON.stringify(app.sizes);
     app.layout;
     app.saveUi();
   });
 
-  async function loadBlob(blob, name = 'immagine') {
+  async function loadBlob(blob, name = 'image') {
     if (!blob || !blob.type.startsWith('image/')) return;
     let image;
     try {
       image = await imageFromBlob(blob, name);
     } catch {
-      toast.show('Impossibile leggere questa immagine');
+      toast.show('Unable to read this image');
       return;
     }
     app.setImage(image);
-    // con una nuova immagine serve vederla per selezionare le aree
+    // a new image needs to be visible to select areas
     if (!showsImage) app.layout = 'full';
   }
 
-  // più immagini insieme: ognuna in una scheda
+  // several images at once: each in its own tab
   async function loadFiles(files) {
     for (const f of files) if (f.type.startsWith('image/')) await loadBlob(f, f.name);
   }
@@ -74,15 +74,15 @@
     exportOpen = true;
   }
 
-  // palette creata da zero, senza immagine: parte da qualche colore casuale ben accordato
+  // palette created from scratch, without an image: starts from a few random harmonious colors
   function newFreePalette(fromStart = false) {
     app.addFreePalette(harmony('random', null, 5));
-    // dalla schermata iniziale non serve il pannello dell'immagine
+    // from the start screen the image panel is not needed
     if (fromStart && showsImage) app.layout = 'colors';
     else if (app.layout === 'compose') app.layout = 'colors';
   }
 
-  // lavorare sull'immagine riporta alla palette dell'immagine
+  // working on the image switches back to the image's palette
   function onStagePointer() {
     if (app.isFree) app.selectImage(app.activeImageId);
   }
@@ -92,14 +92,14 @@
     if (!showsImage) app.layout = 'full';
   }
 
-  // file trascinati sulla pagina: un .json importa progetti, un'immagine va nel progetto aperto
+  // files dropped on the page: a .json imports projects, an image goes into the open project
   async function onDrop(e) {
     e.preventDefault();
     dragOver = false;
     const files = [...(e.dataTransfer?.files ?? [])];
     const json = files.filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
     if (json.length) {
-      // ogni file va al suo importatore in base al formato
+      // each file goes to its importer based on its format
       const presetFiles = [], projectFiles = [];
       for (const f of json) ((await jsonFormat(f)) === PRESET_FORMAT ? presetFiles : projectFiles).push(f);
       if (presetFiles.length && (await presets.importFiles(presetFiles))) presets.open = true;
@@ -111,10 +111,10 @@
 
   function onPaste(e) {
     const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
-    if (item) loadBlob(item.getAsFile(), 'dagli appunti');
+    if (item) loadBlob(item.getAsFile(), 'from clipboard');
   }
 
-  // Alt+1…9: scheda N della sezione sotto il puntatore (Alt+9 = ultima)
+  // Alt+1…9: tab N of the section under the pointer (Alt+9 = last)
   const PANE_KIND = { image: 'image', palette: 'palette', composer: 'composition' };
   function switchTab(e) {
     const n = /^Digit([1-9])$/.exec(e.code)?.[1];
@@ -130,15 +130,15 @@
 
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
   const MOD = isMac ? '⌘' : 'Ctrl';
-  // nei campi di testo Ctrl+Z resta quello del browser
+  // in text fields Ctrl+Z stays the browser's
   const isTextField = (el) =>
     el instanceof HTMLTextAreaElement || el?.isContentEditable || (el instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button'].includes(el.type));
 
   function undo() {
-    if (!history.undo()) toast.show('Niente da annullare', 1200);
+    if (!history.undo()) toast.show('Nothing to undo', 1200);
   }
   function redo() {
-    if (!history.redo()) toast.show('Niente da ripetere', 1200);
+    if (!history.redo()) toast.show('Nothing to redo', 1200);
   }
 
   function onKey(e) {
@@ -164,7 +164,7 @@
     }
   }
 
-  // immagine di esempio generata al volo, per provare senza caricare nulla
+  // sample image generated on the fly, to try things out without loading anything
   function loadSample() {
     const w = 1200, h = 800;
     const c = document.createElement('canvas');
@@ -200,13 +200,13 @@
     hill(560, 26, 0.006, '#3d2c4f');
     hill(640, 34, 0.004, '#1f4d3a');
     hill(720, 22, 0.009, '#17301f');
-    c.toBlob((b) => loadBlob(b, 'esempio'), 'image/png');
+    c.toBlob((b) => loadBlob(b, 'sample'), 'image/png');
   }
 
   async function copyText(text, message) {
     try {
       await navigator.clipboard.writeText(text.toUpperCase());
-      toast.show(message ?? `Copiato ${text.toUpperCase()}`);
+      toast.show(message ?? `Copied ${text.toUpperCase()}`);
     } catch {
       toast.show(text.toUpperCase());
     }
@@ -219,22 +219,22 @@
 
 {#snippet dropZone()}
   <div class="drop">
-    <div class="step">Passo 1 · opzionale</div>
-    <h1>Carica un'immagine</h1>
-    <p>Trascinala qui, incollala con <kbd>Ctrl</kbd>+<kbd>V</kbd> oppure sceglila dal disco.</p>
+    <div class="step">Step 1 · optional</div>
+    <h1>Load an image</h1>
+    <p>Drag it here, paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> or pick it from disk.</p>
     <div class="row">
-      <button class="primary" onclick={() => fileInput.click()}>Scegli immagine…</button>
-      <button class="ghost" onclick={loadSample}>Usa un'immagine di esempio</button>
+      <button class="primary" onclick={() => fileInput.click()}>Choose image…</button>
+      <button class="ghost" onclick={loadSample}>Use a sample image</button>
     </div>
-    <div class="or"><span>oppure</span></div>
-    <button class="ghost" onclick={() => newFreePalette(!app.hasWork)}>Crea una palette da zero</button>
-    <p class="sub">Scegli i colori a mano, da un'armonia o incollando dei codici HEX: ognuno diventa una scala di toni.</p>
+    <div class="or"><span>or</span></div>
+    <button class="ghost" onclick={() => newFreePalette(!app.hasWork)}>Create a palette from scratch</button>
+    <p class="sub">Pick colors by hand, from a harmony or by pasting HEX codes: each becomes a scale of tones.</p>
   </div>
 {/snippet}
 
 {#snippet imagePane()}
   <section class="canvas-pane" onpointerenter={() => (app.hoverPane = 'image')}>
-    <Tabs kind="image" label="Immagini" addTitle="Nuova scheda immagine" thumbs onadd={addImageTab} />
+    <Tabs kind="image" label="Images" addTitle="New image tab" thumbs onadd={addImageTab} />
     {#if !app.image}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
@@ -270,14 +270,14 @@
   <section class="palette-pane" onpointerenter={() => (app.hoverPane = 'palette')}>
     <Tabs
       kind="palette"
-      label="Palette"
-      addTitle="Nuova palette sull'immagine attiva"
+      label="Palettes"
+      addTitle="New palette on the active image"
       thumbs={app.images.length > 1}
       duplicate
       onadd={() => app.addPalette()}
     >
       {#snippet tools()}
-        <button class="tab-tool" title="Nuova palette da zero, senza immagine" aria-label="Nuova palette da zero" onclick={() => newFreePalette()}>
+        <button class="tab-tool" title="New palette from scratch, without an image" aria-label="New palette from scratch" onclick={() => newFreePalette()}>
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"
             ><rect x="1.5" y="3.5" width="3.5" height="9" rx="1" /><rect x="6.25" y="3.5" width="3.5" height="9" rx="1" /><path d="M13 5.5v5M10.5 8h5" stroke-linecap="round" /></svg
           >
@@ -286,22 +286,22 @@
     </Tabs>
     <div class="pane-bar">
       {#if app.isFree}
-        <span class="muted">{app.bases.length} {app.bases.length === 1 ? 'colore' : 'colori'}</span>
-        <button class="small" onclick={() => (generateOpen = true)} title="Colori da un'armonia, casuali o da codici HEX">Genera…</button>
+        <span class="muted">{app.bases.length} {app.bases.length === 1 ? 'color' : 'colors'}</span>
+        <button class="small" onclick={() => (generateOpen = true)} title="Colors from a harmony, random or from HEX codes">Generate…</button>
       {:else}
-        <span class="muted">{app.columns.length} {app.columns.length === 1 ? 'area' : 'aree'}</span>
+        <span class="muted">{app.columns.length} {app.columns.length === 1 ? 'area' : 'areas'}</span>
       {/if}
       <div class="spacer"></div>
       <label class="slider">
-        <span>{app.isFree ? 'Toni per colore' : 'Colori per area'}</span>
+        <span>{app.isFree ? 'Tones per color' : 'Colors per area'}</span>
         <input type="range" min="1" max="16" bind:value={app.rows} />
         <output>{app.rows}</output>
       </label>
-      <label class="check" title={app.isFree ? 'Mostra la riga dei colori base' : 'Mostra la riga dei colori medi'}>
+      <label class="check" title={app.isFree ? 'Show the base colors row' : 'Show the average colors row'}>
         <input type="checkbox" bind:checked={app.showAvg} />
-        {app.isFree ? 'Base' : 'Media'}
+        {app.isFree ? 'Base' : 'Average'}
       </label>
-      <button class="small" disabled={!app.columns.length} onclick={() => { exportSource = 'palette'; exportOpen = true; }} title="Esporta la palette in CSS o JSON">Esporta</button>
+      <button class="small" disabled={!app.columns.length} onclick={() => { exportSource = 'palette'; exportOpen = true; }} title="Export the palette as CSS, JSON or PNG">Export</button>
     </div>
     <div class="grid-wrap">
       {#if app.columns.length}
@@ -310,18 +310,18 @@
         <div class="placeholder">
           {#if app.isFree}
             <div>
-              Questa palette non ha ancora colori.<br />Aggiungine uno e sceglilo con il selettore, oppure generali da un'armonia o da codici HEX.
+              This palette has no colors yet.<br />Add one and pick it with the color picker, or generate them from a harmony or from HEX codes.
               <div class="row ph-actions">
-                <button onclick={() => app.addBase()}>Aggiungi colore</button>
-                <button class="primary" onclick={() => (generateOpen = true)}>Genera…</button>
+                <button onclick={() => app.addBase()}>Add color</button>
+                <button class="primary" onclick={() => (generateOpen = true)}>Generate…</button>
               </div>
             </div>
           {:else if !app.image}
-            Questa palette appartiene a <b>{app.imageTab?.name}</b>, che non ha ancora un'immagine.<br />Caricane una e seleziona delle aree per estrarne i colori.
+            This palette belongs to <b>{app.imageTab?.name}</b>, which has no image yet.<br />Load one and select some areas to extract their colors.
           {:else if showsImage}
-            Seleziona una o più aree sull'immagine:<br />per ognuna comparirà qui una colonna di colori, ordinati a gradiente.
+            Select one or more areas on the image:<br />each will get a column of colors here, sorted as a gradient.
           {:else}
-            Nessuna area selezionata.<br />Passa al layout <button class="link" onclick={() => (app.layout = 'full')}>Completo</button> per selezionarle sull'immagine.
+            No areas selected.<br />Switch to the <button class="link" onclick={() => (app.layout = 'full')}>Full</button> layout to select them on the image.
           {/if}
         </div>
       {/if}
@@ -343,13 +343,13 @@
       class="ghost small sidebar-toggle"
       class:active={projects.open}
       onclick={() => (projects.open = !projects.open)}
-      title="Progetti salvati"
+      title="Saved projects"
       aria-expanded={projects.open}
     >
       <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"
         ><rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M7.5 3.5v13" /></svg
       >
-      Progetti
+      Projects
     </button>
     <div class="brand">
       <span class="logo" title="Palette Maker"><i></i><i></i><i></i><i></i></span>
@@ -359,10 +359,10 @@
         <input
           class="pname"
           bind:value={app.projectName}
-          onblur={() => !app.projectName.trim() && (app.projectName = 'Senza titolo')}
+          onblur={() => !app.projectName.trim() && (app.projectName = 'Untitled')}
           onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          aria-label="Nome del progetto"
-          title="Nome del progetto · clic per rinominare"
+          aria-label="Project name"
+          title="Project name · click to rename"
           size={Math.max(8, Math.min(28, app.projectName.length + 1))}
         />
       {/if}
@@ -370,18 +370,18 @@
 
     {#if app.hasWork}
       <div class="history">
-        <button class="ghost small" onclick={undo} disabled={!history.canUndo} title="Annulla ({MOD}+Z)" aria-label="Annulla">
+        <button class="ghost small" onclick={undo} disabled={!history.canUndo} title="Undo ({MOD}+Z)" aria-label="Undo">
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
             ><path d="M7.5 5 4 8.5 7.5 12" /><path d="M4.5 8.5h7a4 4 0 0 1 0 8H9" /></svg
           >
         </button>
-        <button class="ghost small" onclick={redo} disabled={!history.canRedo} title="Ripeti ({MOD}+Shift+Z{isMac ? '' : ' o Ctrl+Y'})" aria-label="Ripeti">
+        <button class="ghost small" onclick={redo} disabled={!history.canRedo} title="Redo ({MOD}+Shift+Z{isMac ? '' : ' or Ctrl+Y'})" aria-label="Redo">
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
             ><path d="M12.5 5 16 8.5 12.5 12" /><path d="M15.5 8.5h-7a4 4 0 0 0 0 8H11" /></svg
           >
         </button>
       </div>
-      <div class="layouts" role="radiogroup" aria-label="Layout della pagina">
+      <div class="layouts" role="radiogroup" aria-label="Page layout">
         {#each LAYOUTS as l}
           <button
             role="radio"
@@ -399,13 +399,13 @@
       <div class="actions">
         <label class="check">
           <input type="checkbox" bind:checked={app.showHex} />
-          Mostra HEX
+          Show HEX
         </label>
         {#if app.areas.length && showsImage}
-          <button class="ghost" onclick={() => { app.areas = []; app.selectedAreaId = null; }}>Cancella aree</button>
+          <button class="ghost" onclick={() => { app.areas = []; app.selectedAreaId = null; }}>Clear areas</button>
         {/if}
-        <button onclick={() => fileInput.click()} title={app.image ? 'Le immagini caricate si aprono in nuove schede' : 'Carica nella scheda immagine attiva'}>
-          {app.image ? 'Aggiungi immagine' : 'Carica immagine'}
+        <button onclick={() => fileInput.click()} title={app.image ? 'Loaded images open in new tabs' : 'Load into the active image tab'}>
+          {app.image ? 'Add image' : 'Load image'}
         </button>
       </div>
     {/if}
@@ -414,8 +414,8 @@
       class="theme ghost small"
       class:alone={!app.hasWork}
       onclick={() => theme.cycle()}
-      title="Tema: {THEME_LABEL[theme.mode].toLowerCase()}{theme.mode === 'auto' ? ' (segue il sistema)' : ''} — clic per passare a {THEME_NEXT[theme.mode]}"
-      aria-label="Tema: {THEME_LABEL[theme.mode]}. Clic per passare a {THEME_NEXT[theme.mode]}"
+      title="Theme: {THEME_LABEL[theme.mode].toLowerCase()}{theme.mode === 'auto' ? ' (follows the system)' : ''} — click to switch to {THEME_NEXT[theme.mode]}"
+      aria-label="Theme: {THEME_LABEL[theme.mode]}. Click to switch to {THEME_NEXT[theme.mode]}"
     >
       <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
         {#if theme.mode === 'light'}
@@ -758,7 +758,7 @@
     box-shadow: var(--active-shadow);
     color: var(--text);
   }
-  /* mini icona del layout: immagine, palette, composizione */
+  /* mini layout icon: image, palette, composition */
   .lay-icon {
     display: grid;
     width: 18px;

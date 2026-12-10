@@ -1,16 +1,16 @@
-// Stato condiviso dell'app.
+// Shared app state.
 import { extractPalette, averageColor, adjustColor, defaultAdj, colorFromHex, toneScale, nextHex } from './color.js';
 
-export const DEFAULT_NAME = 'Senza titolo';
+export const DEFAULT_NAME = 'Untitled';
 
 export const LAYOUTS = [
-  { id: 'full', label: 'Completo', title: 'Immagine, palette e composizione' },
-  { id: 'select', label: 'Selezione', title: 'Immagine e palette' },
-  { id: 'colors', label: 'Colori', title: 'Palette e composizione, senza immagine' },
-  { id: 'compose', label: 'Composizione', title: 'Solo la griglia di composizione' },
+  { id: 'full', label: 'Full', title: 'Image, palette and composition' },
+  { id: 'select', label: 'Selection', title: 'Image and palette' },
+  { id: 'colors', label: 'Colors', title: 'Palette and composition, without image' },
+  { id: 'compose', label: 'Composition', title: 'Only the composition grid' },
 ];
 
-// proporzioni di default delle sezioni, per layout (frazione occupata dal primo pannello)
+// default section proportions, per layout (fraction taken by the first panel)
 const DEFAULT_SIZES = {
   full: { main: 0.5, side: 0.55 },
   select: { main: 0.58 },
@@ -31,10 +31,10 @@ function loadUi() {
   }
 }
 
-const IMG_NAME = 'Immagine', PAL_NAME = 'Palette', FREE_NAME = 'Palette libera', COMP_NAME = 'Composizione';
+const IMG_NAME = 'Image', PAL_NAME = 'Palette', FREE_NAME = 'Free palette', COMP_NAME = 'Composition';
 const stripExt = (n) => n.replace(/\.[^.]+$/, '');
 
-/** Primo nome libero del tipo "Base N". */
+/** First free name of the form "Base N". */
 function nextName(base, list) {
   const used = new Set(list.map((t) => t.name));
   let i = list.length + 1;
@@ -43,31 +43,31 @@ function nextName(base, list) {
 }
 
 class AppState {
-  // progetto corrente
+  // current project
   projectId = $state(newProjectId());
   projectName = $state(DEFAULT_NAME);
   createdAt = Date.now();
 
-  // Schede del progetto.
-  //   images:       { id, name, palette (ultima palette usata), zoom }    — l'immagine sta in imgs[id]
-  //   palettes:     { id, name, imageId, areas, rows, showAvg }         — aree selezionate su un'immagine
-  //                 { id, name, imageId: null, areas: [], bases, rows, showAvg } — palette libera, creata da zero:
-  //                 bases = [{ id, hex }], ogni colore base diventa una colonna di toni
+  // Project tabs.
+  //   images:       { id, name, palette (last palette used), zoom }    — the image lives in imgs[id]
+  //   palettes:     { id, name, imageId, areas, rows, showAvg }         — areas selected on an image
+  //                 { id, name, imageId: null, areas: [], bases, rows, showAvg } — free palette, created from scratch:
+  //                 bases = [{ id, hex }], each base color becomes a column of tones
   //   compositions: { id, name, picks, adjRows, selectedRowId }
-  // La palette attiva appartiene all'immagine attiva, oppure è una palette libera.
+  // The active palette belongs to the active image, or is a free palette.
   images = $state([]);
-  imgs = $state.raw({}); // id scheda -> { src, w, h, data: ImageData, name, blob, thumb }
+  imgs = $state.raw({}); // tab id -> { src, w, h, data: ImageData, name, blob, thumb }
   palettes = $state([]);
   compositions = $state([]);
   activeImageId = $state(null);
   activePaletteId = $state(null);
   activeCompositionId = $state(null);
-  // schede immagine la cui immagine va riscritta (o cancellata) nello storage
+  // image tabs whose image must be rewritten (or deleted) in storage
   dirtyImages = new Set();
 
   selectedAreaId = $state(null);
   showHex = $state(true);
-  // sezione sotto il puntatore: Alt+1…9 cambia scheda lì
+  // section under the pointer: Alt+1…9 switches tab there
   hoverPane = $state('image');
 
   // layout
@@ -88,7 +88,7 @@ class AppState {
 
   newId = () => this.#nextId++;
 
-  // --- schede attive e accesso diretto ai loro dati (usato da tutti i componenti)
+  // --- active tabs and direct access to their data (used by all components)
   imageTab = $derived(this.images.find((t) => t.id === this.activeImageId) ?? null);
   palette = $derived(this.palettes.find((p) => p.id === this.activePaletteId) ?? null);
   composition = $derived(this.compositions.find((c) => c.id === this.activeCompositionId) ?? null);
@@ -96,7 +96,7 @@ class AppState {
   get image() {
     return this.imgs[this.activeImageId] ?? null;
   }
-  /** La palette attiva è libera (creata da zero, senza immagine)? */
+  /** Is the active palette free (created from scratch, without an image)? */
   get isFree() {
     return this.palette?.imageId == null && !!this.palette;
   }
@@ -149,13 +149,13 @@ class AppState {
     if (this.composition) this.composition.selectedRowId = v;
   }
 
-  // palette ordinate per immagine (ordine delle schede immagine), come le mostra la barra; in fondo le libere
+  // palettes ordered by image (image tab order), as the bar shows them; free ones at the end
   palettesOrdered = $derived([
     ...this.images.flatMap((t) => this.palettes.filter((p) => p.imageId === t.id)),
     ...this.palettes.filter((p) => p.imageId == null),
   ]);
 
-  // c'è qualcosa su cui lavorare (anche senza immagine, se ci sono selezioni o righe salvate)
+  // there is something to work on (even without an image, if there are selections or saved rows)
   hasWork = $derived(
     Object.keys(this.imgs).length > 0 ||
       this.images.length > 1 ||
@@ -164,10 +164,10 @@ class AppState {
       this.palettes.some((p) => p.imageId == null)
   );
 
-  // palette per area (con cache: durante un trascinamento si ricalcola solo l'area che cambia)
+  // palette per area (cached: during a drag only the changing area is recomputed)
   columns = $derived.by(() => {
     if (this.isFree) {
-      // palette libera: una colonna di toni per colore base; la "media" è il colore base stesso
+      // free palette: one column of tones per base color; the "average" is the base color itself
       const rows = this.rows;
       return this.bases.map((b) => ({ area: { id: b.id, color: b.hex, base: true }, colors: toneScale(b.hex, rows), avg: colorFromHex(b.hex) }));
     }
@@ -190,7 +190,7 @@ class AppState {
 
   pickKeys = $derived(new Set(this.picks.map((p) => p.key)));
 
-  // luminosità media dei colori base: è il perno del contrasto
+  // average lightness of the base colors: the contrast pivot
   pivotL = $derived(this.picks.length ? this.picks.reduce((s, p) => s + p.L, 0) / this.picks.length : 0.5);
 
   composed = $derived(
@@ -201,13 +201,13 @@ class AppState {
   );
 
   // ---------------------------------------------------------------------------
-  // schede immagine
+  // image tabs
 
   #makePalette(imageId, name) {
     return { id: this.newId(), name: name ?? nextName(PAL_NAME, this.palettes), imageId, areas: [], rows: 6, showAvg: true };
   }
 
-  /** Nuova scheda immagine (vuota o con immagine) con la sua prima palette; diventa attiva. */
+  /** New image tab (empty or with an image) with its first palette; becomes active. */
   addImageTab(image = null) {
     const tab = { id: this.newId(), name: image?.name ? stripExt(image.name) : nextName(IMG_NAME, this.images), palette: null, zoom: 1 };
     const pal = this.#makePalette(tab.id);
@@ -239,24 +239,24 @@ class AppState {
   }
 
   /**
-   * Carica un'immagine: va nella scheda attiva se è vuota, altrimenti in una nuova scheda,
-   * così nessuna immagine (e nessuna area) viene mai sostituita.
+   * Loads an image: into the active tab if it is empty, otherwise into a new tab,
+   * so no image (and no area) is ever replaced.
    */
   setImage(image) {
     const tab = this.imageTab;
     if (tab && !this.imgs[tab.id]) {
       this.imgs = { ...this.imgs, [tab.id]: image };
       this.dirtyImages.add(tab.id);
-      if (/^Immagine \d+$/.test(tab.name) && image.name) tab.name = stripExt(image.name);
+      if (/^(Image|Immagine) \d+$/.test(tab.name) && image.name) tab.name = stripExt(image.name);
       tab.zoom = 1;
       for (const p of this.palettes) if (p.imageId === tab.id) p.areas = [];
       this.selectedAreaId = null;
-      // con una palette libera attiva si passa alla palette dell'immagine, per selezionarne le aree
+      // with a free palette active, switch to the image's palette to select its areas
       if (this.isFree) this.selectImage(tab.id);
     } else {
       this.addImageTab(image);
     }
-    // un progetto senza nome prende il nome del file
+    // an unnamed project takes the file name
     if (this.projectName === DEFAULT_NAME && image.name) this.projectName = stripExt(image.name);
   }
 
@@ -265,11 +265,11 @@ class AppState {
     if (i < 0) return;
     const img = this.imgs[id];
     if (img) {
-      // l'URL dell'immagine resta valido: annulla può riportare la scheda
+      // the image URL stays valid: undo can bring the tab back
       const { [id]: _, ...rest } = this.imgs;
       this.imgs = rest;
     }
-    this.dirtyImages.add(id); // al salvataggio l'immagine viene cancellata dallo storage
+    this.dirtyImages.add(id); // on save the image is deleted from storage
     this.palettes = this.palettes.filter((p) => p.imageId !== id);
     this.images.splice(i, 1);
     if (!this.images.length) {
@@ -280,13 +280,13 @@ class AppState {
   }
 
   // ---------------------------------------------------------------------------
-  // schede palette
+  // palette tabs
 
   selectPalette(id) {
     const pal = this.palettes.find((p) => p.id === id);
     if (!pal) return;
     if (pal.imageId == null) {
-      // palette libera: l'immagine attiva resta quella che è
+      // free palette: the active image stays as it is
       if (this.activePaletteId !== id) this.selectedAreaId = null;
     } else if (pal.imageId !== this.activeImageId) {
       this.activeImageId = pal.imageId;
@@ -297,9 +297,9 @@ class AppState {
     if (tab) tab.palette = id;
   }
 
-  /** Nuova palette sull'immagine attiva (copia della palette indicata, se c'è). */
+  /** New palette on the active image (copy of the given palette, if any). */
   addPalette(from = null) {
-    const pal = this.#makePalette(from ? from.imageId : this.activeImageId, from ? `${from.name} (copia)` : undefined);
+    const pal = this.#makePalette(from ? from.imageId : this.activeImageId, from ? `${from.name} (copy)` : undefined);
     if (from) {
       pal.rows = from.rows;
       pal.showAvg = from.showAvg;
@@ -312,7 +312,7 @@ class AppState {
     this.selectPalette(pal.id);
   }
 
-  /** Nuova palette libera, creata da zero (con i colori base indicati); diventa attiva. */
+  /** New free palette, created from scratch (with the given base colors); becomes active. */
   addFreePalette(hexes = []) {
     const pal = {
       id: this.newId(),
@@ -345,7 +345,7 @@ class AppState {
     const group = this.palettes.filter((p) => p.imageId === pal.imageId);
     const i = group.indexOf(pal);
     this.palettes = this.palettes.filter((p) => p.id !== id);
-    // ogni immagine ha almeno una palette
+    // every image has at least one palette
     if (group.length === 1) this.palettes.push(this.#makePalette(pal.imageId));
     if (this.activePaletteId === id) {
       const rest = this.palettes.filter((p) => p.imageId === pal.imageId);
@@ -354,12 +354,12 @@ class AppState {
   }
 
   // ---------------------------------------------------------------------------
-  // schede composizione
+  // composition tabs
 
   addComposition(from = null) {
     const c = {
       id: this.newId(),
-      name: from ? `${from.name} (copia)` : nextName(COMP_NAME, this.compositions),
+      name: from ? `${from.name} (copy)` : nextName(COMP_NAME, this.compositions),
       picks: from ? from.picks.map((p) => ({ ...p, id: this.newId() })) : [],
       adjRows: [],
       selectedRowId: null,
@@ -390,7 +390,7 @@ class AppState {
   }
 
   // ---------------------------------------------------------------------------
-  // operazioni comuni sulle schede: kind = 'image' | 'palette' | 'composition'
+  // common tab operations: kind = 'image' | 'palette' | 'composition'
 
   tabsOf(kind) {
     return kind === 'image' ? this.images : kind === 'palette' ? this.palettesOrdered : this.compositions;
@@ -412,7 +412,7 @@ class AppState {
     if (t && name) t.name = name;
   }
 
-  /** Sposta una scheda; per le palette solo tra quelle della stessa immagine. */
+  /** Moves a tab; palettes only among those of the same image. */
   moveTab(kind, fromId, toId) {
     const list = kind === 'image' ? this.images : kind === 'palette' ? this.palettes : this.compositions;
     const from = list.findIndex((t) => t.id === fromId);
@@ -423,7 +423,7 @@ class AppState {
     list.splice(to, 0, item);
   }
 
-  /** La scheda contiene lavoro che andrebbe perso chiudendola? */
+  /** Does the tab hold work that would be lost by closing it? */
   tabHasContent(kind, id) {
     if (kind === 'image') return !!this.imgs[id] || this.palettes.some((p) => p.imageId === id && p.areas.length);
     if (kind === 'palette') {
@@ -453,9 +453,9 @@ class AppState {
     if (this.selectedAreaId === id) this.selectedAreaId = null;
   }
 
-  // --- colori base della palette libera attiva
+  // --- base colors of the active free palette
 
-  /** Aggiunge colori base in fondo (o li sostituisce tutti); seleziona il primo aggiunto. */
+  /** Appends base colors (or replaces them all); selects the first one added. */
   addBases(hexes, replace = false) {
     if (!this.isFree || !hexes.length) return;
     const added = hexes.map((hex) => ({ id: this.newId(), hex }));
@@ -463,7 +463,7 @@ class AppState {
     this.selectedAreaId = added[0].id;
   }
 
-  /** Un colore in più, che si accorda con l'ultimo. */
+  /** One more color, matching the last one. */
   addBase() {
     this.addBases([nextHex(this.bases.map((b) => b.hex))]);
   }
@@ -493,8 +493,8 @@ class AppState {
   }
 
   /**
-   * Seleziona un gruppo di colori (una riga o una colonna della palette) in un colpo solo:
-   * se sono già tutti selezionati li toglie, altrimenti aggiunge quelli mancanti, in ordine.
+   * Selects a group of colors (a palette row or column) in one go:
+   * if they are all already selected it removes them, otherwise it adds the missing ones, in order.
    * items: [{ color, area, kind }]
    */
   togglePickGroup(items) {
@@ -516,7 +516,7 @@ class AppState {
     }
   }
 
-  /** Quanti colori del gruppo sono selezionati: 'all' | 'some' | 'none'. */
+  /** How many colors of the group are selected: 'all' | 'some' | 'none'. */
   groupState(items) {
     const n = items.filter((it) => this.pickKeys.has(`${it.area.id}|${it.kind ?? 'palette'}|${it.color.hex}`)).length;
     return n && n === items.length ? 'all' : n ? 'some' : 'none';
@@ -536,7 +536,7 @@ class AppState {
   addRow(fromRow = null) {
     const row = {
       id: this.newId(),
-      name: fromRow ? `${fromRow.name} (copia)` : `Variante ${this.adjRows.length + 1}`,
+      name: fromRow ? `${fromRow.name} (copy)` : `Variant ${this.adjRows.length + 1}`,
       adj: fromRow ? { ...fromRow.adj } : defaultAdj(),
     };
     if (fromRow) {
@@ -561,12 +561,12 @@ class AppState {
   }
 
   // ---------------------------------------------------------------------------
-  // cronologia (annulla / ripeti): vedi history.svelte.js
+  // history (undo / redo): see history.svelte.js
 
   /**
-   * Stato del progetto per la cronologia. key: solo il contenuto (schede, aree, colori,
-   * righe, immagini), senza ciò che è "vista" (schede attive, riga selezionata):
-   * cambiare scheda non crea un passo da annullare.
+   * Project state for the history. key: only the content (tabs, areas, colors,
+   * rows, images), without what is "view" (active tabs, selected row):
+   * switching tabs does not create an undo step.
    */
   historyState() {
     const data = { images: this.images.map((t) => ({ id: t.id, name: t.name })), palettes: this.palettes, compositions: this.compositions };
@@ -583,12 +583,12 @@ class AppState {
     };
   }
 
-  /** Riporta il progetto a uno stato della cronologia, mostrando le schede di allora. */
+  /** Restores the project to a history state, showing the tabs of that time. */
   restoreHistory(e) {
     const data = JSON.parse(e.json);
     const prev = new Map(this.images.map((t) => [t.id, t]));
     this.images = data.images.map((t) => ({ id: t.id, name: t.name, palette: prev.get(t.id)?.palette ?? null, zoom: prev.get(t.id)?.zoom ?? 1 }));
-    // le immagini cambiate (tolte o ritornate) vanno riscritte nello storage
+    // changed images (removed or restored) must be rewritten in storage
     for (const id of new Set([...Object.keys(this.imgs), ...Object.keys(e.imgs)])) {
       if (this.imgs[id] !== e.imgs[id]) this.dirtyImages.add(Number(id));
     }
@@ -599,12 +599,12 @@ class AppState {
     const v = e.view;
     this.activeCompositionId = this.compositions.some((c) => c.id === v.composition) ? v.composition : this.compositions[0].id;
     const pal = this.palettes.find((p) => p.id === v.palette);
-    // l'immagine attiva deve esistere anche quando la palette è libera
+    // the active image must exist even when the palette is free
     if (!pal || pal.imageId == null) this.selectImage(this.images.some((t) => t.id === v.image) ? v.image : this.images[0].id);
     if (pal) this.selectPalette(pal.id);
   }
 
-  /** Dati del progetto da salvare (le immagini viaggiano a parte). */
+  /** Project data to save (images travel separately). */
   snapshot() {
     return {
       version: 2,
@@ -622,8 +622,8 @@ class AppState {
   }
 
   /**
-   * Carica un progetto (dati già validati, formato v2) con le sue immagini decodificate:
-   * imgs = { id scheda: immagine }. dirty = schede la cui immagine va riscritta.
+   * Loads a project (already validated data, v2 format) with its decoded images:
+   * imgs = { tab id: image }. dirty = tabs whose image must be rewritten.
    */
   loadProject(d, imgs = {}, dirty = []) {
     for (const img of Object.values(this.imgs)) URL.revokeObjectURL(img.src);
@@ -637,7 +637,7 @@ class AppState {
     this.dirtyImages = new Set(dirty);
     this.selectedAreaId = null;
     this.#cache = new Map();
-    // i nuovi id partono dopo quelli del progetto
+    // new ids start after the project's ones
     this.#nextId = maxId(d) + 1;
     this.activeCompositionId = d.active.composition;
     this.activeImageId = null;
@@ -645,7 +645,7 @@ class AppState {
     this.selectPalette(d.active.palette);
   }
 
-  /** Progetto nuovo e vuoto. */
+  /** New, empty project. */
   resetProject() {
     this.loadProject(emptyProject(), {});
   }
@@ -654,12 +654,12 @@ class AppState {
     try {
       localStorage.setItem(UI_KEY, JSON.stringify({ layout: this.layout, sizes: this.sizes }));
     } catch {
-      /* storage non disponibile: pazienza */
+      /* storage unavailable: never mind */
     }
   }
 }
 
-/** Id più alto usato nel progetto (schede, aree, colori, righe). */
+/** Highest id used in the project (tabs, areas, colors, rows). */
 export function maxId(d) {
   let m = 0;
   for (const t of d.images) m = Math.max(m, t.id);
@@ -668,7 +668,7 @@ export function maxId(d) {
   return m;
 }
 
-/** Struttura di un progetto vuoto: una scheda per tipo. */
+/** Structure of an empty project: one tab per kind. */
 export function emptyProject(name = DEFAULT_NAME) {
   return {
     id: newProjectId(),

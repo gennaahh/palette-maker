@@ -1,7 +1,7 @@
 <script>
-  // Barra di schede di una sezione (immagini, palette o composizioni).
-  // Clic: apri · doppio clic: rinomina · clic centrale o ×: chiudi · trascina: riordina.
-  // La rotellina scorre la barra in orizzontale.
+  // Tab bar of a section (images, palettes or compositions).
+  // Click: open · double-click: rename · middle-click or ×: close · drag: reorder.
+  // The wheel scrolls the bar horizontally.
   import { app } from './state.svelte.js';
   import { tick } from 'svelte';
 
@@ -29,11 +29,11 @@
   }
 
   function close(t) {
-    if (app.tabHasContent(kind, t.id) && !confirm(`Chiudere "${t.name}"? Il suo contenuto verrà eliminato dal progetto.`)) return;
+    if (app.tabHasContent(kind, t.id) && !confirm(`Close "${t.name}"? Its content will be removed from the project.`)) return;
     app.closeTab(kind, t.id);
   }
 
-  // la scheda attiva resta visibile anche quando la barra scorre
+  // the active tab stays visible even when the bar scrolls
   $effect(() => {
     active;
     items.length;
@@ -47,10 +47,10 @@
     }
   }
 
-  // le palette sono raggruppate per immagine: un separatore tra un gruppo e l'altro
+  // palettes are grouped by image: a separator between groups
   const groupStart = (i) => kind === 'palette' && i > 0 && items[i].imageId !== items[i - 1].imageId;
   const thumbOf = (t) => (thumbs ? app.imgs[t.imageId ?? t.id]?.thumb : null);
-  // le palette libere (senza immagine) mostrano i loro primi colori al posto della miniatura
+  // free palettes (without an image) show their first colors instead of the thumbnail
   const strip = (t) => (kind === 'palette' && t.imageId == null ? (t.bases ?? []).slice(0, 4) : null);
 </script>
 
@@ -66,7 +66,7 @@
         role="tab"
         tabindex="0"
         aria-selected={t.id === active}
-        title={`${t.name}${i < 9 ? ` · Alt+${i + 1}` : ''} — doppio clic per rinominare`}
+        title={`${t.name}${i < 9 ? ` · Alt+${i + 1}` : ''} — double-click to rename`}
         draggable={editing !== t.id}
         onclick={() => app.selectTab(kind, t.id)}
         ondblclick={() => startEdit(t)}
@@ -103,15 +103,15 @@
               else if (e.key === 'Escape') editing = null;
             }}
             size={Math.max(6, draft.length + 1)}
-            aria-label="Nome della scheda"
+            aria-label="Tab name"
           />
         {:else}
           <span class="name">{t.name}</span>
         {/if}
         <button
           class="x"
-          title="Chiudi (clic centrale)"
-          aria-label={`Chiudi ${t.name}`}
+          title="Close (middle-click)"
+          aria-label={`Close ${t.name}`}
           onclick={(e) => { e.stopPropagation(); close(t); }}
           ondblclick={(e) => e.stopPropagation()}
         >×</button>
@@ -122,7 +122,7 @@
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
   </button>
   {#if duplicate}
-    <button class="tool" title="Duplica la scheda attiva" aria-label="Duplica la scheda attiva" onclick={() => app.duplicateTab(kind, active)}>
+    <button class="tool" title="Duplicate the active tab" aria-label="Duplicate the active tab" onclick={() => app.duplicateTab(kind, active)}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"
         ><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" /></svg
       >

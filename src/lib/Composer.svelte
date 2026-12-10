@@ -1,7 +1,7 @@
 <script>
-  // Griglia di composizione: una colonna per ogni colore selezionato nella palette.
-  // La prima riga ("Base") contiene i colori originali; ogni riga aggiunta applica
-  // le proprie regolazioni (luminosità, contrasto, saturazione…) a tutti i colori base.
+  // Composition grid: one column for each color selected in the palette.
+  // The first row ("Base") holds the original colors; each added row applies
+  // its own adjustments (brightness, contrast, saturation…) to all the base colors.
   import { app } from './state.svelte.js';
   import { ADJUSTMENTS, defaultAdj } from './color.js';
   import Swatch from './Swatch.svelte';
@@ -10,20 +10,20 @@
 
   let { oncopy, onexport } = $props();
 
-  const SHORT = { brightness: 'Lum', contrast: 'Contr', saturation: 'Sat', hue: 'Tono', temperature: 'Temp', tint: 'Tinta' };
+  const SHORT = { brightness: 'Bri', contrast: 'Con', saturation: 'Sat', hue: 'Hue', temperature: 'Temp', tint: 'Tint' };
 
   const n = $derived(app.picks.length);
-  const lastRow = $derived(app.adjRows.length); // indice dell'ultima riga (0 = base)
+  const lastRow = $derived(app.adjRows.length); // index of the last row (0 = base)
   const selectedRow = $derived(app.adjRows.find((r) => r.id === app.selectedRowId) ?? null);
 
   function summary(adj) {
     const parts = ADJUSTMENTS.filter((a) => adj[a.key]).map(
       (a) => `${SHORT[a.key]} ${adj[a.key] > 0 ? '+' : '−'}${Math.abs(adj[a.key])}${a.unit ?? ''}`
     );
-    return parts.length ? parts.join(' · ') : 'nessuna modifica';
+    return parts.length ? parts.join(' · ') : 'no changes';
   }
 
-  // angoli esterni arrotondati della griglia unita
+  // rounded outer corners of the joined grid
   function corner(r, c) {
     return [r === 0 && c === 0 && 'tl', r === 0 && c === n - 1 && 'tr', r === lastRow && c === 0 && 'bl', r === lastRow && c === n - 1 && 'br']
       .filter(Boolean)
@@ -31,39 +31,39 @@
   }
 
   function copyRow(colors) {
-    oncopy(colors.map((c) => c.hex.toUpperCase()).join(' '), `Copiata la riga (${colors.length} colori)`);
+    oncopy(colors.map((c) => c.hex.toUpperCase()).join(' '), `Copied the row (${colors.length} colors)`);
   }
 
-  // riordino colonne con drag & drop sulle intestazioni
+  // column reordering with drag & drop on the headers
   let dragFrom = $state(null);
   let dropAt = $state(null);
 </script>
 
 <section class="composer" onpointerenter={() => (app.hoverPane = 'composer')}>
-  <Tabs kind="composition" label="Composizioni" addTitle="Nuova composizione" duplicate onadd={() => app.addComposition()} />
+  <Tabs kind="composition" label="Compositions" addTitle="New composition" duplicate onadd={() => app.addComposition()} />
   <div class="body">
   <div class="main">
     <div class="toolbar">
-      <span class="muted">{n} {n === 1 ? 'colore' : 'colori'} × {app.adjRows.length + 1} {app.adjRows.length ? 'righe' : 'riga'}</span>
+      <span class="muted">{n} {n === 1 ? 'color' : 'colors'} × {app.adjRows.length + 1} {app.adjRows.length ? 'rows' : 'row'}</span>
       <div class="spacer"></div>
       {#if n}
-        <button class="ghost small" onclick={() => (app.picks = [])}>Svuota selezione</button>
+        <button class="ghost small" onclick={() => (app.picks = [])}>Clear selection</button>
       {/if}
-      <button class="small preset-btn" onclick={() => (presets.open = true)} title="Salva, applica, importa ed esporta preset di righe">
-        Preset{#if presets.list.length}<span class="badge">{presets.list.length}</span>{/if}
+      <button class="small preset-btn" onclick={() => (presets.open = true)} title="Save, apply, import and export row presets">
+        Presets{#if presets.list.length}<span class="badge">{presets.list.length}</span>{/if}
       </button>
-      <button class="small" disabled={!n} onclick={onexport} title="Esporta la composizione in CSS o JSON">Esporta</button>
+      <button class="small" disabled={!n} onclick={onexport} title="Export the composition as CSS, JSON or PNG">Export</button>
     </div>
 
     <div class="scroll">
       {#if !n}
         <div class="placeholder">
-          Clicca i colori della palette per selezionarli: compariranno qui come prima riga.<br />
-          Poi aggiungi righe per crearne varianti cambiando luminosità, contrasto, saturazione e altro.
+          Click palette colors to select them: they will appear here as the first row.<br />
+          Then add rows to create variants by changing brightness, contrast, saturation and more.
         </div>
       {:else}
         <div class="table" style:--n={n}>
-          <!-- intestazioni colonne -->
+          <!-- column headers -->
           <div class="corner"></div>
           {#each app.picks as p, c (p.id)}
             <div
@@ -72,7 +72,7 @@
               draggable="true"
               role="columnheader"
               tabindex="-1"
-              title="Trascina per riordinare"
+              title="Drag to reorder"
               ondragstart={(e) => { dragFrom = c; e.dataTransfer.effectAllowed = 'move'; }}
               ondragover={(e) => { e.preventDefault(); dropAt = c; }}
               ondragleave={() => dropAt === c && (dropAt = null)}
@@ -81,23 +81,23 @@
             >
               <span class="dot" style:background={p.areaColor}></span>
               <span class="idx">{c + 1}</span>
-              <button class="x" title="Togli dalla composizione" onclick={() => app.removePick(p.id)}>×</button>
+              <button class="x" title="Remove from the composition" onclick={() => app.removePick(p.id)}>×</button>
             </div>
           {/each}
 
-          <!-- riga base -->
+          <!-- base row -->
           <div class="rowhead base">
             <div class="rname">Base</div>
-            <div class="rsum">colori selezionati</div>
-            <button class="rcopy" title="Copia tutti i colori della riga" onclick={() => copyRow(app.picks)}>Copia</button>
+            <div class="rsum">selected colors</div>
+            <button class="rcopy" title="Copy all the colors in the row" onclick={() => copyRow(app.picks)}>Copy</button>
           </div>
           {#each app.picks as p, c (p.id)}
             <div class="cell {corner(0, c)}">
-              <Swatch color={p} showHex={app.showHex} title="{p.hex.toUpperCase()} — clic per copiare" {oncopy} />
+              <Swatch color={p} showHex={app.showHex} title="{p.hex.toUpperCase()} — click to copy" {oncopy} />
             </div>
           {/each}
 
-          <!-- righe di regolazione -->
+          <!-- adjustment rows -->
           {#each app.composed as { row, colors }, r (row.id)}
             <div
               class="rowhead"
@@ -109,17 +109,17 @@
             >
               <div class="rname">{row.name}</div>
               <div class="rsum">{summary(row.adj)}</div>
-              <button class="rcopy" title="Copia tutti i colori della riga" onclick={(e) => (e.stopPropagation(), copyRow(colors))}>Copia</button>
+              <button class="rcopy" title="Copy all the colors in the row" onclick={(e) => (e.stopPropagation(), copyRow(colors))}>Copy</button>
             </div>
             {#each colors as color, c}
               <div class="cell {corner(r + 1, c)}">
-                <Swatch {color} showHex={app.showHex} title="{color.hex.toUpperCase()} — clic per copiare" {oncopy} />
+                <Swatch {color} showHex={app.showHex} title="{color.hex.toUpperCase()} — click to copy" {oncopy} />
               </div>
             {/each}
           {/each}
 
           <div class="addrow">
-            <button class="ghost small" onclick={() => app.addRow()}>+ Aggiungi riga</button>
+            <button class="ghost small" onclick={() => app.addRow()}>+ Add row</button>
           </div>
         </div>
       {/if}
@@ -128,7 +128,7 @@
 
   <aside class="editor">
     {#if selectedRow}
-      <input class="name" bind:value={selectedRow.name} aria-label="Nome della riga" />
+      <input class="name" bind:value={selectedRow.name} aria-label="Row name" />
       <div class="sliders">
         {#each ADJUSTMENTS as a}
           <div class="adj">
@@ -138,7 +138,7 @@
               <span class="val" class:zero={!selectedRow.adj[a.key]}>{selectedRow.adj[a.key] > 0 ? '+' : ''}{selectedRow.adj[a.key]}{a.unit ?? ''}</span>
               <button
                 class="reset"
-                title="Azzera {a.label.toLowerCase()}"
+                title="Reset {a.label.toLowerCase()}"
                 disabled={!selectedRow.adj[a.key]}
                 onclick={() => (selectedRow.adj[a.key] = 0)}>↺</button
               >
@@ -155,19 +155,19 @@
         {/each}
       </div>
       <div class="editor-actions">
-        <button class="small" onclick={() => app.addRow(selectedRow)}>Duplica</button>
-        <button class="small ghost" onclick={() => (selectedRow.adj = defaultAdj())}>Azzera</button>
-        <button class="small ghost danger" onclick={() => app.removeRow(selectedRow.id)}>Elimina</button>
+        <button class="small" onclick={() => app.addRow(selectedRow)}>Duplicate</button>
+        <button class="small ghost" onclick={() => (selectedRow.adj = defaultAdj())}>Reset</button>
+        <button class="small ghost danger" onclick={() => app.removeRow(selectedRow.id)}>Delete</button>
       </div>
     {:else}
       <div class="editor-empty">
         {#if !n}
-          Seleziona prima qualche colore dalla palette.
+          Select some colors from the palette first.
         {:else if !app.adjRows.length}
-          Aggiungi una riga per creare una variante della palette base.
-          <button class="small" onclick={() => app.addRow()}>+ Aggiungi riga</button>
+          Add a row to create a variant of the base palette.
+          <button class="small" onclick={() => app.addRow()}>+ Add row</button>
         {:else}
-          Clicca il nome di una riga per modificarne le regolazioni.
+          Click a row name to edit its adjustments.
         {/if}
       </div>
     {/if}

@@ -1,27 +1,27 @@
 <script>
-  // Griglia: una colonna per area, colori ordinati a gradiente dal più chiaro al più scuro.
-  // Clic su un colore: lo seleziona per la griglia di composizione. Icona: copia HEX.
-  // I pulsanti sopra le colonne e a sinistra delle righe selezionano un'intera colonna o riga.
+  // Grid: one column per area, colors sorted as a gradient from lightest to darkest.
+  // Click a color: selects it for the composition grid. Icon: copy HEX.
+  // The buttons above the columns and left of the rows select a whole column or row.
   import { app } from './state.svelte.js';
   import Swatch from './Swatch.svelte';
 
   let { oncopy } = $props();
 
-  // gruppi selezionabili in blocco
+  // groups selectable in one go
   const colItems = (col) => col.colors.map((color) => ({ color, area: col.area }));
   const rowItems = (j) => app.columns.filter((col) => col.colors[j]).map((col) => ({ color: col.colors[j], area: col.area }));
   const avgItems = () => app.columns.filter((col) => col.avg).map((col) => ({ color: col.avg, area: col.area, kind: 'avg' }));
   const nRows = $derived(Math.max(0, ...app.columns.map((c) => c.colors.length)));
 
-  // palette libera: le colonne sono i colori base, riordinabili trascinando l'intestazione
+  // free palette: the columns are the base colors, reorderable by dragging the header
   const free = $derived(app.isFree);
-  const AVG_LABEL = $derived(free ? 'Base' : 'Media');
+  const AVG_LABEL = $derived(free ? 'Base' : 'Average');
   let dragId = $state(null);
   let overId = $state(null);
 
-  const STATE_TITLE = { all: 'clic per togliere dalla composizione', some: 'clic per aggiungere i mancanti', none: 'clic per aggiungere alla composizione' };
+  const STATE_TITLE = { all: 'click to remove from the composition', some: 'click to add the missing ones', none: 'click to add to the composition' };
 
-  // anteprima ritagliata dell'area, via background-image
+  // cropped preview of the area, via background-image
   function thumbStyle(a) {
     if (!app.image) return '';
     const { w: imgW, h: imgH, src } = app.image;
@@ -49,18 +49,18 @@
 {/snippet}
 
 <div class="grid" style:--rows={app.rows}>
-  <!-- colonna di pulsanti per selezionare intere righe -->
+  <!-- column of buttons to select whole rows -->
   <div class="rowsel">
     <div class="head-spacer"></div>
     <div class="swatches">
       {#each { length: app.rows } as _, j}
         <div class="rowcell">
-          {#if j < nRows}{@render pickAll(rowItems(j), `Riga ${j + 1}`, 'row')}{/if}
+          {#if j < nRows}{@render pickAll(rowItems(j), `Row ${j + 1}`, 'row')}{/if}
         </div>
       {/each}
     </div>
     {#if app.showAvg && app.columns.some((c) => c.avg)}
-      <div class="avg rowcell">{@render pickAll(avgItems(), free ? 'Riga dei colori base' : 'Riga dei colori medi', 'row')}</div>
+      <div class="avg rowcell">{@render pickAll(avgItems(), free ? 'Base colors row' : 'Average colors row', 'row')}</div>
     {/if}
   </div>
   {#each app.columns as col, i (col.area.id)}
@@ -81,31 +81,31 @@
         ondragend={() => (dragId = overId = null)}
       >
         {#if free}
-          <button class="area-btn" onclick={() => (app.selectedAreaId = col.area.id)} title="Colore {i + 1}: {col.area.color.toUpperCase()} — trascina per spostarlo">
+          <button class="area-btn" onclick={() => (app.selectedAreaId = col.area.id)} title="Color {i + 1}: {col.area.color.toUpperCase()} — drag to move it">
             <span class="num">{i + 1}</span>
           </button>
-          <label class="base" title="Cambia il colore {i + 1} ({col.area.color.toUpperCase()})" style:background={col.area.color}>
+          <label class="base" title="Change color {i + 1} ({col.area.color.toUpperCase()})" style:background={col.area.color}>
             <input
               type="color"
               value={col.area.color}
               oninput={(e) => app.setBase(col.area.id, e.currentTarget.value)}
               onfocus={() => (app.selectedAreaId = col.area.id)}
-              aria-label="Colore {i + 1}"
+              aria-label="Color {i + 1}"
             />
             <button
               class="remove"
-              title="Rimuovi il colore {i + 1}"
-              aria-label="Rimuovi il colore {i + 1}"
+              title="Remove color {i + 1}"
+              aria-label="Remove color {i + 1}"
               onclick={(e) => { e.preventDefault(); e.stopPropagation(); app.removeArea(col.area.id); }}
             >×</button>
           </label>
         {:else}
-          <button class="area-btn" onclick={() => (app.selectedAreaId = col.area.id)} title="Seleziona area {i + 1}">
+          <button class="area-btn" onclick={() => (app.selectedAreaId = col.area.id)} title="Select area {i + 1}">
             <span class="num">{i + 1}</span>
             <span class="thumb" style={thumbStyle(col.area)}></span>
           </button>
         {/if}
-        {@render pickAll(colItems(col), `Colonna ${i + 1}`)}
+        {@render pickAll(colItems(col), `Column ${i + 1}`)}
       </div>
       <div class="swatches">
         {#each col.colors as c, j}
@@ -113,7 +113,7 @@
             color={c}
             picked={app.pickKeys.has(`${col.area.id}|palette|${c.hex}`)}
             showHex={app.showHex}
-            title={free ? `${c.hex.toUpperCase()} · tono ${j + 1} di ${col.colors.length} — clic per selezionare` : `${c.hex.toUpperCase()} · ${Math.round(c.weight * 100)}% dell'area — clic per selezionare`}
+            title={free ? `${c.hex.toUpperCase()} · tone ${j + 1} of ${col.colors.length} — click to select` : `${c.hex.toUpperCase()} · ${Math.round(c.weight * 100)}% of the area — click to select`}
             onpick={() => app.togglePick(c, col.area)}
             {oncopy}
           />
@@ -126,7 +126,7 @@
             label={AVG_LABEL}
             picked={app.pickKeys.has(`${col.area.id}|avg|${col.avg.hex}`)}
             showHex={app.showHex}
-            title="{free ? `Colore base ${i + 1}` : `Colore medio area ${i + 1}`}: {col.avg.hex.toUpperCase()} — clic per selezionare"
+            title="{free ? `Base color ${i + 1}` : `Average color of area ${i + 1}`}: {col.avg.hex.toUpperCase()} — click to select"
             onpick={() => app.togglePick(col.avg, col.area, 'avg')}
             {oncopy}
           />
@@ -137,9 +137,9 @@
   {#if free}
     <div class="add-col">
       <div class="head-spacer"></div>
-      <button class="add" onclick={() => app.addBase()} title="Aggiungi un colore (si accorda con l'ultimo; poi cambialo con il selettore)">
+      <button class="add" onclick={() => app.addBase()} title="Add a color (matches the last one; then change it with the picker)">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
-        Colore
+        Color
       </button>
     </div>
   {/if}
@@ -359,7 +359,7 @@
     justify-content: center;
     overflow: visible;
   }
-  /* griglia unita: solo gli angoli esterni sono arrotondati */
+  /* joined grid: only the outer corners are rounded */
   .rowsel + .col :is(.swatches, .avg) {
     border-radius: 8px 0 0 8px;
   }

@@ -1,10 +1,10 @@
-// Annulla / ripeti per il progetto aperto.
+// Undo / redo for the open project.
 //
-// Ogni modifica del contenuto (schede, aree, colori selezionati, righe, regolazioni, immagini)
-// diventa un passo della cronologia quando si assesta: i cambiamenti continui (trascinare
-// un'area, muovere uno slider) diventano un solo passo, registrato a pulsante del mouse
-// rilasciato e dopo una breve pausa. Cambiare scheda non è un passo, ma annullando si torna
-// alle schede in cui era stata fatta la modifica. Aprire un altro progetto azzera la cronologia.
+// Every content change (tabs, areas, selected colors, rows, adjustments, images)
+// becomes a history step once it settles: continuous changes (dragging an area,
+// moving a slider) become a single step, recorded when the mouse button is
+// released and after a short pause. Switching tabs is not a step, but undoing returns
+// to the tabs where the change was made. Opening another project clears the history.
 import { untrack } from 'svelte';
 import { app } from './state.svelte.js';
 
@@ -15,12 +15,12 @@ class History {
   undoStack = $state.raw([]);
   redoStack = $state.raw([]);
 
-  #base = null; // ultimo stato registrato
-  #latest = null; // stato attuale (può essere più recente di #base)
+  #base = null; // last recorded state
+  #latest = null; // current state (may be newer than #base)
   #timer = null;
   #pointer = false;
 
-  #dirty = $state(false); // modifica non ancora registrata
+  #dirty = $state(false); // change not yet recorded
   canUndo = $derived(this.undoStack.length > 0 || this.#dirty);
   canRedo = $derived(this.redoStack.length > 0);
 
@@ -31,7 +31,7 @@ class History {
         untrack(() => this.#onChange(s));
       });
     });
-    // durante un trascinamento non si registra: il passo arriva al rilascio
+    // nothing is recorded during a drag: the step comes on release
     window.addEventListener('pointerdown', () => (this.#pointer = true), true);
     const up = () => {
       this.#pointer = false;
@@ -43,7 +43,7 @@ class History {
 
   #onChange(s) {
     if (!this.#base || s.projectId !== this.#base.projectId) {
-      // progetto nuovo o appena aperto: cronologia vuota
+      // new or just-opened project: empty history
       clearTimeout(this.#timer);
       this.#base = this.#latest = s;
       this.#dirty = false;
@@ -54,7 +54,7 @@ class History {
     this.#latest = s;
     this.#dirty = s.key !== this.#base.key;
     if (s.key === this.#base.key) {
-      // cambiata solo la vista (scheda attiva, riga selezionata) o tornati allo stato registrato
+      // only the view changed (active tab, selected row) or back to the recorded state
       clearTimeout(this.#timer);
       this.#base = s;
     } else {
@@ -65,7 +65,7 @@ class History {
   #schedule() {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
-      if (this.#pointer) return; // lo farà il rilascio del pulsante
+      if (this.#pointer) return; // the button release will do it
       this.#commit();
     }, SETTLE);
   }

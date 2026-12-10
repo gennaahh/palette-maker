@@ -1,8 +1,8 @@
-// Preparazione delle immagini: ridimensionamento, compressione per lo storage, miniature.
+// Image preparation: resizing, compression for storage, thumbnails.
 //
-// L'immagine viene salvata compressa (WebP, o JPEG dove WebP non è disponibile) alla
-// risoluzione di lavoro, come Blob in IndexedDB. Anche al primo caricamento l'analisi dei
-// colori usa la versione compressa, così le palette restano identiche riaprendo il progetto.
+// The image is saved compressed (WebP, or JPEG where WebP is unavailable) at the
+// working resolution, as a Blob in IndexedDB. Even on first load the color analysis
+// uses the compressed version, so palettes stay identical when reopening the project.
 
 const MAX_SIDE = 1600;
 const QUALITY = 0.92;
@@ -38,8 +38,8 @@ function thumbnail(img) {
   return c.toDataURL('image/jpeg', 0.7);
 }
 
-/** Da Blob salvato (già compresso) a oggetto immagine dell'app. */
-export async function imageFromStored(blob, name = 'immagine', thumb = null) {
+/** From a saved (already compressed) Blob to an app image object. */
+export async function imageFromStored(blob, name = 'image', thumb = null) {
   const src = URL.createObjectURL(blob);
   let img;
   try {
@@ -54,8 +54,8 @@ export async function imageFromStored(blob, name = 'immagine', thumb = null) {
   return { src, w, h, data: ctx.getImageData(0, 0, w, h), name, blob, thumb: thumb ?? thumbnail(img) };
 }
 
-/** Da file o blob caricato dall'utente a oggetto immagine dell'app (già pronto da salvare). */
-export async function imageFromBlob(file, name = 'immagine') {
+/** From a user-loaded file or blob to an app image object (ready to be saved). */
+export async function imageFromBlob(file, name = 'image') {
   const url = URL.createObjectURL(file);
   let img;
   try {
@@ -69,7 +69,7 @@ export async function imageFromBlob(file, name = 'immagine') {
   return imageFromStored(await encode(c), name);
 }
 
-/** Solo la miniatura di un Blob salvato (per le importazioni). */
+/** Just the thumbnail of a saved Blob (for imports). */
 export async function thumbFromStored(blob) {
   const src = URL.createObjectURL(blob);
   try {

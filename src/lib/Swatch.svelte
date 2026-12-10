@@ -1,5 +1,5 @@
 <script>
-  // Una cella colore. Clic: onpick (se presente) oppure copia. Icona in alto a destra: copia HEX.
+  // A color cell. Click: onpick (if present) or copy. Top-right icon: copy HEX.
   let { color, picked = false, showHex = true, label = '', title = '', onpick = null, oncopy } = $props();
 
   const light = $derived(color.L > 0.68);
@@ -22,12 +22,12 @@
   onclick={activate}
   onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), activate())}
 >
-  {#if picked}<span class="check" aria-label="selezionato">✓</span>{/if}
+  {#if picked}<span class="check" aria-label="selected">✓</span>{/if}
   {#if onpick}
     <button
       class="copy"
-      title="Copia {color.hex.toUpperCase()}"
-      aria-label="Copia {color.hex.toUpperCase()}"
+      title="Copy {color.hex.toUpperCase()}"
+      aria-label="Copy {color.hex.toUpperCase()}"
       onclick={(e) => (e.stopPropagation(), oncopy(color.hex))}
     >
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"

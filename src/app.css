@@ -1,4 +1,4 @@
-/* Temi: data-theme su <html> vale "dark" o "light" (risolto da theme.svelte.js) */
+/* Themes: data-theme on <html> is "dark" or "light" (resolved by theme.svelte.js) */
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;

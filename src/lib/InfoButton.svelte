@@ -1,5 +1,5 @@
 <script>
-  // Pulsante "i" nell'angolo dell'immagine: apre l'elenco dei comandi.
+  // "i" button in the image corner: opens the list of controls.
   let open = $state(false);
   let root;
 
@@ -7,20 +7,20 @@
   const mod = isMac ? '⌘' : 'Ctrl';
 
   const COMMANDS = [
-    ['Trascina sull\'immagine', 'crea un\'area'],
-    ['Trascina un\'area', 'spostala'],
-    ['Trascina un angolo', 'ridimensiona l\'area selezionata'],
-    ['Canc / ⌫', 'elimina l\'area selezionata'],
-    ['Esc', 'deseleziona'],
-    [`${mod} + rotellina`, 'zoom sul punto del cursore'],
-    ['Spazio + trascina', 'sposta la vista ingrandita'],
-    ['Tasto centrale + trascina', 'sposta la vista ingrandita'],
-    [`${mod} + V`, 'incolla un\'immagine (in una nuova scheda)'],
-    [`${mod} + Z`, 'annulla'],
-    [isMac ? '⌘ + Shift + Z' : 'Ctrl + Shift + Z / Ctrl + Y', 'ripeti'],
-    ['Alt + 1…9', 'scheda N della sezione sotto il puntatore'],
-    ['Doppio clic su una scheda', 'rinominala'],
-    ['Clic centrale su una scheda', 'chiudila'],
+    ['Drag on the image', 'create an area'],
+    ['Drag an area', 'move it'],
+    ['Drag a corner', 'resize the selected area'],
+    ['Delete / ⌫', 'delete the selected area'],
+    ['Esc', 'deselect'],
+    [`${mod} + wheel`, 'zoom at the cursor'],
+    ['Space + drag', 'pan the zoomed view'],
+    ['Middle button + drag', 'pan the zoomed view'],
+    [`${mod} + V`, 'paste an image (in a new tab)'],
+    [`${mod} + Z`, 'undo'],
+    [isMac ? '⌘ + Shift + Z' : 'Ctrl + Shift + Z / Ctrl + Y', 'redo'],
+    ['Alt + 1…9', 'tab N of the section under the pointer'],
+    ['Double-click a tab', 'rename it'],
+    ['Middle-click a tab', 'close it'],
   ];
 
   function onWindowDown(e) {
@@ -32,8 +32,8 @@
 
 <div class="info" bind:this={root}>
   {#if open}
-    <div class="pop" role="dialog" aria-label="Comandi">
-      <div class="head">Comandi</div>
+    <div class="pop" role="dialog" aria-label="Controls">
+      <div class="head">Controls</div>
       <dl>
         {#each COMMANDS as [key, desc]}
           <dt>{key}</dt>
@@ -42,7 +42,7 @@
       </dl>
     </div>
   {/if}
-  <button class="btn" class:active={open} onclick={() => (open = !open)} aria-expanded={open} aria-label="Comandi disponibili" title="Comandi">i</button>
+  <button class="btn" class:active={open} onclick={() => (open = !open)} aria-expanded={open} aria-label="Available controls" title="Controls">i</button>
 </div>
 
 <style>

@@ -1,9 +1,9 @@
-// Accesso minimo a IndexedDB, con promesse.
+// Minimal IndexedDB access, with promises.
 //
 // Database "palette-maker":
 //   projects  (keyPath "id")  { id, name, createdAt, updatedAt, thumb, hexes, counts, data }
-//   images    chiave "idProgetto/idScheda"  Blob dell'immagine compressa di una scheda immagine
-//             (le versioni precedenti usavano come chiave il solo id del progetto)
+//   images    key "projectId/tabId"  Blob of the compressed image of an image tab
+//             (earlier versions used just the project id as key)
 
 const DB_NAME = 'palette-maker';
 const DB_VERSION = 1;
@@ -12,7 +12,7 @@ let dbPromise = null;
 
 function openDb() {
   dbPromise ??= new Promise((resolve, reject) => {
-    if (!('indexedDB' in globalThis)) return reject(new Error('IndexedDB non disponibile'));
+    if (!('indexedDB' in globalThis)) return reject(new Error('IndexedDB not available'));
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -21,20 +21,20 @@ function openDb() {
     };
     req.onsuccess = () => {
       const db = req.result;
-      // un'altra scheda aggiorna lo schema: chiudi per non bloccarla
+      // another browser tab is upgrading the schema: close so as not to block it
       db.onversionchange = () => db.close();
       resolve(db);
     };
     req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error('Database bloccato da un\'altra scheda'));
+    req.onblocked = () => reject(new Error('Database blocked by another tab'));
   });
   dbPromise.catch(() => (dbPromise = null));
   return dbPromise;
 }
 
 /**
- * Esegue fn(storeA, storeB, …) in una transazione e risolve con il suo risultato
- * quando la transazione è completata (cioè i dati sono davvero scritti).
+ * Runs fn(storeA, storeB, …) in a transaction and resolves with its result
+ * once the transaction is complete (i.e. the data is really written).
  */
 async function run(storeNames, mode, fn) {
   const db = await openDb();
@@ -43,7 +43,7 @@ async function run(storeNames, mode, fn) {
     let result;
     t.oncomplete = () => resolve(result);
     t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error ?? new Error('Transazione annullata'));
+    t.onabort = () => reject(t.error ?? new Error('Transaction aborted'));
     try {
       result = fn(...storeNames.map((n) => t.objectStore(n)));
     } catch (e) {
@@ -74,7 +74,7 @@ export const db = {
     return req.result ?? null;
   },
 
-  /** Somma delle dimensioni di tutte le immagini salvate. */
+  /** Total size of all saved images. */
   async imagesSize() {
     let req;
     await run(['images'], 'readonly', (s) => (req = s.getAll()));
@@ -82,8 +82,8 @@ export const db = {
   },
 
   /**
-   * Scrive record e immagini insieme. images: { idScheda: Blob (sostituisci) | null (rimuovi) };
-   * le schede non elencate restano invariate.
+   * Writes the record and images together. images: { tabId: Blob (replace) | null (remove) };
+   * tabs not listed stay unchanged.
    */
   putProject(record, images = {}) {
     return run(['projects', 'images'], 'readwrite', (projects, store) => {
@@ -94,7 +94,7 @@ export const db = {
         if (images[tid] instanceof Blob) store.put(images[tid], key);
         else store.delete(key);
       }
-      // l'immagine nel vecchio formato è stata riscritta con la chiave nuova
+      // the old-format image has been rewritten under the new key
       if (ids.length) store.delete(record.id);
     });
   },

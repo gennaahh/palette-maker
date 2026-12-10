@@ -1,7 +1,7 @@
 <script>
-  // Due pannelli separati da un divisore trascinabile.
-  // dir 'row' = affiancati (divisore verticale), 'col' = uno sopra l'altro.
-  // Doppio clic sul divisore: torna alla proporzione di default.
+  // Two panels separated by a draggable divider.
+  // dir 'row' = side by side (vertical divider), 'col' = one above the other.
+  // Double-click the divider: back to the default proportion.
   let { dir = 'row', ratio = $bindable(0.5), min = 0.15, onreset, first, second } = $props();
 
   let el;
@@ -29,7 +29,7 @@
 <div class="split {dir}" class:dragging bind:this={el}>
   <div class="pane" style:flex-basis="calc({ratio * 100}% - 3px)">{@render first()}</div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="gutter" onpointerdown={down} ondblclick={onreset} title="Trascina per ridimensionare · doppio clic per ripristinare"></div>
+  <div class="gutter" onpointerdown={down} ondblclick={onreset} title="Drag to resize · double-click to reset"></div>
   <div class="pane rest">{@render second()}</div>
 </div>
 
